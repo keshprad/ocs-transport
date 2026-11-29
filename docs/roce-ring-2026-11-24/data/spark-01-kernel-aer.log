@@ -1,0 +1,74 @@
+2026-11-20T16:39:09+00:00 spark-28a3 kernel: pcieport 0000:00:00.0: AER: enabled with IRQ 326
+2026-11-20T16:39:09+00:00 spark-28a3 kernel: pcieport 0002:00:00.0: AER: enabled with IRQ 329
+2026-11-20T16:39:09+00:00 spark-28a3 kernel: mlx5_core 0000:01:00.0: 126.028 Gb/s available PCIe bandwidth (32.0 GT/s PCIe x4 link)
+2026-11-20T16:39:09+00:00 spark-28a3 kernel: mlx5_core 0000:01:00.0: mlx5_pcie_event:326:(pid 12): Detected insufficient power on the PCIe slot (27W).
+2026-11-20T16:39:09+00:00 spark-28a3 kernel: mlx5_core 0000:01:00.1: 126.028 Gb/s available PCIe bandwidth (32.0 GT/s PCIe x4 link)
+2026-11-20T16:39:09+00:00 spark-28a3 kernel: mlx5_core 0000:01:00.1: mlx5_pcie_event:326:(pid 439): Detected insufficient power on the PCIe slot (27W).
+2026-11-20T16:39:09+00:00 spark-28a3 kernel: mlx5_core 0002:01:00.0: 126.028 Gb/s available PCIe bandwidth (32.0 GT/s PCIe x4 link)
+2026-11-20T16:39:09+00:00 spark-28a3 kernel: mlx5_core 0002:01:00.0: mlx5_pcie_event:326:(pid 163): Detected insufficient power on the PCIe slot (27W).
+2026-11-20T16:39:09+00:00 spark-28a3 kernel: mlx5_core 0002:01:00.1: 126.028 Gb/s available PCIe bandwidth (32.0 GT/s PCIe x4 link)
+2026-11-20T16:39:09+00:00 spark-28a3 kernel: mlx5_core 0002:01:00.1: mlx5_pcie_event:326:(pid 393): Detected insufficient power on the PCIe slot (27W).
+2026-11-20T16:39:11+00:00 spark-28a3 kernel: mlx5_core 0002:01:00.0 enP2p1s0f0np0: Link down
+2026-11-20T16:39:11+00:00 spark-28a3 kernel: mlx5_core 0002:01:00.1 enP2p1s0f1np1: Link down
+2026-11-20T16:39:13+00:00 spark-28a3 kernel: mlx5_core 0000:01:00.1 enp1s0f1np1: Link down
+2026-11-20T16:39:27+00:00 spark-28a3 kernel: pcieport 0000:00:00.0: AER: Correctable error message received from 0000:00:00.0
+2026-11-20T16:39:27+00:00 spark-28a3 kernel: pcieport 0002:00:00.0: AER: Correctable error message received from 0002:00:00.0
+2026-11-21T02:27:13+00:00 spark-28a3 kernel: pcieport 0000:00:00.0: AER: Multiple Correctable error message received from 0000:ff:1f.7 (no details found
+2026-11-21T02:27:13+00:00 spark-28a3 kernel: pcieport 0000:00:00.0: AER: Multiple Uncorrectable (Fatal) error message received from 0000:ff:1f.7 (no details found
+2026-11-21T02:27:13+00:00 spark-28a3 kernel: pcieport 0002:00:00.0: AER: Multiple Correctable error message received from 0002:ff:1f.7 (no details found
+2026-11-21T02:27:13+00:00 spark-28a3 kernel: pcieport 0002:00:00.0: AER: Multiple Uncorrectable (Fatal) error message received from 0002:ff:1f.7 (no details found
+2026-11-21T02:27:15+00:00 spark-28a3 kernel: mlx5_core 0000:01:00.0: 126.028 Gb/s available PCIe bandwidth (32.0 GT/s PCIe x4 link)
+2026-11-21T02:27:15+00:00 spark-28a3 kernel: mlx5_core 0000:01:00.0: mlx5_pcie_event:322:(pid 76317): PCIe slot power capability was not advertised.
+2026-11-21T02:27:15+00:00 spark-28a3 kernel: mlx5_core 0000:01:00.1: 126.028 Gb/s available PCIe bandwidth (32.0 GT/s PCIe x4 link)
+2026-11-21T02:27:16+00:00 spark-28a3 kernel: mlx5_core 0000:01:00.0 enp1s0f0np0: Link down
+2026-11-21T02:27:16+00:00 spark-28a3 kernel: mlx5_core 0000:01:00.1: mlx5_pcie_event:322:(pid 76333): PCIe slot power capability was not advertised.
+2026-11-21T02:27:16+00:00 spark-28a3 kernel: mlx5_core 0002:01:00.0: 126.028 Gb/s available PCIe bandwidth (32.0 GT/s PCIe x4 link)
+2026-11-21T02:27:16+00:00 spark-28a3 kernel: mlx5_core 0000:01:00.1 enp1s0f1np1: Link down
+2026-11-21T02:27:16+00:00 spark-28a3 kernel: mlx5_core 0002:01:00.0: mlx5_pcie_event:322:(pid 76379): PCIe slot power capability was not advertised.
+2026-11-21T02:27:16+00:00 spark-28a3 kernel: mlx5_core 0002:01:00.0: mlx5_pcie_event:326:(pid 76379): Detected insufficient power on the PCIe slot (27W).
+2026-11-21T02:27:16+00:00 spark-28a3 kernel: mlx5_core 0000:01:00.1: mlx5_pcie_event:326:(pid 76333): Detected insufficient power on the PCIe slot (27W).
+2026-11-21T02:27:16+00:00 spark-28a3 kernel: mlx5_core 0000:01:00.0: mlx5_pcie_event:326:(pid 11565): Detected insufficient power on the PCIe slot (27W).
+2026-11-21T02:27:16+00:00 spark-28a3 kernel: mlx5_core 0002:01:00.1: 126.028 Gb/s available PCIe bandwidth (32.0 GT/s PCIe x4 link)
+2026-11-21T02:27:17+00:00 spark-28a3 kernel: mlx5_core 0002:01:00.0 enP2p1s0f0np0: Link down
+2026-11-21T02:27:17+00:00 spark-28a3 kernel: mlx5_core 0002:01:00.1: mlx5_pcie_event:326:(pid 11565): Detected insufficient power on the PCIe slot (27W).
+2026-11-21T02:27:18+00:00 spark-28a3 kernel: mlx5_core 0002:01:00.1 enP2p1s0f1np1: Link down
+2026-11-21T02:27:22+00:00 spark-28a3 kernel: mlx5_core 0000:01:00.1 enp1s0f1np1: Link up
+2026-11-21T02:27:22+00:00 spark-28a3 kernel: mlx5_core 0002:01:00.1 enP2p1s0f1np1: Link up
+2026-11-21T02:27:22+00:00 spark-28a3 kernel: mlx5_core 0000:01:00.1 rocep1s0f1: Port: 1 Link ACTIVE
+2026-11-21T02:27:22+00:00 spark-28a3 kernel: mlx5_core 0002:01:00.1 roceP2p1s0f1: Port: 1 Link ACTIVE
+2026-11-21T02:27:28+00:00 spark-28a3 kernel: mlx5_core 0000:01:00.0 enp1s0f0np0: Link up
+2026-11-21T02:27:28+00:00 spark-28a3 kernel: mlx5_core 0002:01:00.0 enP2p1s0f0np0: Link up
+2026-11-21T02:27:28+00:00 spark-28a3 kernel: mlx5_core 0002:01:00.0 roceP2p1s0f0: Port: 1 Link ACTIVE
+2026-11-21T02:27:28+00:00 spark-28a3 kernel: mlx5_core 0000:01:00.0 rocep1s0f0: Port: 1 Link ACTIVE
+2026-11-22T15:22:24+00:00 spark-28a3 kernel: mlx5_core 0002:01:00.0 enP2p1s0f0np0: Link down
+2026-11-22T15:22:24+00:00 spark-28a3 kernel: mlx5_core 0000:01:00.0 enp1s0f0np0: Link down
+2026-11-22T15:22:24+00:00 spark-28a3 kernel: mlx5_core 0002:01:00.0 roceP2p1s0f0: Port: 1 Link DOWN
+2026-11-22T15:22:24+00:00 spark-28a3 kernel: mlx5_core 0000:01:00.0 rocep1s0f0: Port: 1 Link DOWN
+2026-11-22T15:22:51+00:00 spark-28a3 kernel: mlx5_core 0000:01:00.0 enp1s0f0np0: Link up
+2026-11-22T15:22:51+00:00 spark-28a3 kernel: mlx5_core 0002:01:00.0 enP2p1s0f0np0: Link up
+2026-11-22T15:22:51+00:00 spark-28a3 kernel: mlx5_core 0002:01:00.0 roceP2p1s0f0: Port: 1 Link ACTIVE
+2026-11-22T15:22:51+00:00 spark-28a3 kernel: mlx5_core 0000:01:00.0 rocep1s0f0: Port: 1 Link ACTIVE
+2026-11-22T15:23:23+00:00 spark-28a3 kernel: mlx5_core 0002:01:00.0 enP2p1s0f0np0: Link down
+2026-11-22T15:23:23+00:00 spark-28a3 kernel: mlx5_core 0000:01:00.0 enp1s0f0np0: Link down
+2026-11-22T15:23:23+00:00 spark-28a3 kernel: mlx5_core 0002:01:00.0 roceP2p1s0f0: Port: 1 Link DOWN
+2026-11-22T15:23:23+00:00 spark-28a3 kernel: mlx5_core 0000:01:00.0 rocep1s0f0: Port: 1 Link DOWN
+2026-11-22T15:23:44+00:00 spark-28a3 kernel: mlx5_core 0000:01:00.0 enp1s0f0np0: Link up
+2026-11-22T15:23:44+00:00 spark-28a3 kernel: mlx5_core 0002:01:00.0 enP2p1s0f0np0: Link up
+2026-11-22T15:23:44+00:00 spark-28a3 kernel: mlx5_core 0000:01:00.0 rocep1s0f0: Port: 1 Link ACTIVE
+2026-11-22T15:23:44+00:00 spark-28a3 kernel: mlx5_core 0002:01:00.0 roceP2p1s0f0: Port: 1 Link ACTIVE
+2026-11-23T22:24:01+00:00 spark-28a3 kernel: mlx5_core 0000:01:00.0: 126.028 Gb/s available PCIe bandwidth (32.0 GT/s PCIe x4 link)
+2026-11-23T22:24:01+00:00 spark-28a3 kernel: mlx5_core 0000:01:00.0: mlx5_pcie_event:326:(pid 567706): Detected insufficient power on the PCIe slot (27W).
+2026-11-23T22:24:02+00:00 spark-28a3 kernel: mlx5_core 0000:01:00.0 enp1s0f0np0: Link up
+2026-11-23T22:24:02+00:00 spark-28a3 kernel: mlx5_core 0000:01:00.0 rdmap1s0f0: Port: 1 Link ACTIVE
+2026-11-23T22:24:08+00:00 spark-28a3 kernel: mlx5_core 0000:01:00.1: 126.028 Gb/s available PCIe bandwidth (32.0 GT/s PCIe x4 link)
+2026-11-23T22:24:08+00:00 spark-28a3 kernel: mlx5_core 0000:01:00.1: mlx5_pcie_event:326:(pid 574750): Detected insufficient power on the PCIe slot (27W).
+2026-11-23T22:24:09+00:00 spark-28a3 kernel: mlx5_core 0000:01:00.1 enp1s0f1np1: Link up
+2026-11-23T22:24:09+00:00 spark-28a3 kernel: mlx5_core 0000:01:00.1 rdmap1s0f1: Port: 1 Link ACTIVE
+2026-11-24T17:05:52+00:00 spark-28a3 kernel: mlx5_core 0000:01:00.0: 126.028 Gb/s available PCIe bandwidth (32.0 GT/s PCIe x4 link)
+2026-11-24T17:05:52+00:00 spark-28a3 kernel: mlx5_core 0000:01:00.0: mlx5_pcie_event:326:(pid 725720): Detected insufficient power on the PCIe slot (27W).
+2026-11-24T17:05:53+00:00 spark-28a3 kernel: mlx5_core 0000:01:00.0 enp1s0f0np0: Link up
+2026-11-24T17:05:53+00:00 spark-28a3 kernel: mlx5_core 0000:01:00.0 rocep1s0f0: Port: 1 Link ACTIVE
+2026-11-24T17:05:58+00:00 spark-28a3 kernel: mlx5_core 0000:01:00.1: 126.028 Gb/s available PCIe bandwidth (32.0 GT/s PCIe x4 link)
+2026-11-24T17:05:58+00:00 spark-28a3 kernel: mlx5_core 0000:01:00.1: mlx5_pcie_event:326:(pid 725643): Detected insufficient power on the PCIe slot (27W).
+2026-11-24T17:05:59+00:00 spark-28a3 kernel: mlx5_core 0000:01:00.1 enp1s0f1np1: Link up
+2026-11-24T17:05:59+00:00 spark-28a3 kernel: mlx5_core 0000:01:00.1 rocep1s0f1: Port: 1 Link ACTIVE

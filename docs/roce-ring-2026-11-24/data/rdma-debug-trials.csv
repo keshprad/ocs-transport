@@ -1,0 +1,16 @@
+trial,client,server,aggregate_gbps,local_gbps,remote_gbps
+pcie2-01-to-02,spark-01,spark-02,13.19,,
+pcie2-02-to-01,spark-02,spark-01,92.59,,
+pcie2-duplex-01-client,spark-01,spark-02,102.75,10.16,92.58
+pcie2-duplex-02-client,spark-02,spark-01,102.74,92.58,10.15
+pcie0-01-to-02,spark-01,spark-02,13.26,,
+pcie0-01-to-04,spark-01,spark-04,13.25,,
+pcie0-02-to-04-control,spark-02,spark-04,92.59,,
+read-01-out,spark-02,spark-01,13.19,,
+read-01-in,spark-01,spark-02,80.86,,
+read-04-control-out,spark-02,spark-04,80.86,,
+write-01-q4,spark-01,spark-02,12.68,,
+write-01-strict-pcie,spark-01,spark-02,13.18,,
+write-01-fast-cpu,spark-01,spark-02,13.18,,
+loopback-write-01,spark-01,spark-01,11.48,,
+loopback-write-04,spark-04,spark-04,93.23,,

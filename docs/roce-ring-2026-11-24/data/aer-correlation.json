@@ -1,0 +1,35 @@
+{
+  "before": {
+    "0000:00:00.0 aer_rootport_total_err_cor": "2",
+    "0000:00:00.0 aer_rootport_total_err_nonfatal": "0",
+    "0000:00:00.0 aer_rootport_total_err_fatal": "1",
+    "0000:00:00.0 current_link_speed": "32.0 GT/s PCIe",
+    "0000:00:00.0 current_link_width": "4",
+    "0002:00:00.0 aer_rootport_total_err_cor": "2",
+    "0002:00:00.0 aer_rootport_total_err_nonfatal": "0",
+    "0002:00:00.0 aer_rootport_total_err_fatal": "1",
+    "0002:00:00.0 current_link_speed": "32.0 GT/s PCIe",
+    "0002:00:00.0 current_link_width": "4"
+  },
+  "after": {
+    "0000:00:00.0 aer_rootport_total_err_cor": "2",
+    "0000:00:00.0 aer_rootport_total_err_nonfatal": "0",
+    "0000:00:00.0 aer_rootport_total_err_fatal": "1",
+    "0000:00:00.0 current_link_speed": "32.0 GT/s PCIe",
+    "0000:00:00.0 current_link_width": "4",
+    "0002:00:00.0 aer_rootport_total_err_cor": "2",
+    "0002:00:00.0 aer_rootport_total_err_nonfatal": "0",
+    "0002:00:00.0 aer_rootport_total_err_fatal": "1",
+    "0002:00:00.0 current_link_speed": "32.0 GT/s PCIe",
+    "0002:00:00.0 current_link_width": "4"
+  },
+  "changed": {},
+  "throughput": [
+    {
+      "aggregate": 13.26
+    },
+    {
+      "aggregate": 13.72
+    }
+  ]
+}

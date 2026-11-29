@@ -1,5 +1,8 @@
 # DGX Spark RDMA baseline
 
+See the [three-Spark RoCE ring experiment](docs/roce-ring-2026-11-24/README.md)
+for the two-plane setup, transmit debugging, and before-and-after results.
+
 `rdma_bench.py` coordinates `ib_write_bw` and `ib_write_lat` on two Linux hosts.
 Start one Python process on each Spark; the runner handles the test schedule,
 listener readiness, role reversal, warm-ups, calibration, timeouts, and reporting.
