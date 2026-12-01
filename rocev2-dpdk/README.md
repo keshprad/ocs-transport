@@ -21,8 +21,8 @@ commands, Spark hardware evidence, and implementation notes from BURST.
 
 ## Default four-Spark full-duplex profile
 
-Use `roce_dpdk0` with application-backed scatter/gather and the mlx5 driver's
-default TX inlining settings. Each Spark has two peers.
+Use `roce_dpdk0` with application-backed scatter/gather and set
+`txqs_min_inline=0` on every mlx5 TX and RX worker. Each Spark has two peers.
 
 | Setting | Four-Spark configuration |
 | --- | --- |

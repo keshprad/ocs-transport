@@ -238,7 +238,7 @@ def four_spark_duplex(ax):
               borderaxespad=0, columnspacing=1.1, handlelength=1.4)
 
 
-def four_spark_active_goodput(ax, hardware_report):
+def four_spark_active_goodput(ax, hardware_report, inline_rates=None):
     memfd_trials, _, verbs_active = four_spark_dpdk_samples()
     cases = hardware_report["cases"]
     hardware_rates = [[trial["payload_gbps"] for trial in cases[mtu]["trials"]] for mtu in ("1500", "4200")]
@@ -248,6 +248,15 @@ def four_spark_active_goodput(ax, hardware_report):
         ("MTU 1500", HARDWARE_FILL, hardware_rates[0]),
         ("MTU 4200", {**HARDWARE_FILL, "hatch": "xx"}, hardware_rates[1]),
     )
+    dpdk_count = 2
+    group_y = -0.16
+    if inline_rates is not None:
+        inline = ("roce_dpdk0\n+ inline", {"facecolor": "#378c7e", "edgecolor": INK}, inline_rates)
+        configs = (configs[0], inline, *configs[1:])
+        dpdk_count += 1
+        group_y = -0.21
+        ax.tick_params(axis="x", labelsize=7.2)
+
     for x, (_label, fill, ring_rates) in enumerate(configs):
         rates = [rate / 4 for rate in ring_rates]
         if len(rates) != 3:
@@ -258,26 +267,32 @@ def four_spark_active_goodput(ax, hardware_report):
         ax.annotate(f"{center:.1f}", (x, max(rates)), xytext=(0, 4),
                     textcoords="offset points", ha="center", va="bottom")
 
-    ax.set(xlim=(-0.59, 3.59), ylim=(0, 200), yticks=range(0, 201, 50))
-    ax.set_xticks(range(4), [label for label, _, _ in configs])
-    for left, right, label in ((0, 1, "DPDK · MTU 4200"), (2, 3, "Hardware RoCEv2")):
+    top = 204 if inline_rates is not None else 200
+    ax.set(xlim=(-0.59, len(configs) - 0.41), ylim=(0, top), yticks=range(0, 201, 50))
+    ax.set_xticks(range(len(configs)), [label for label, _, _ in configs])
+    groups = ((0, dpdk_count - 1, "DPDK · MTU 4200"),
+              (dpdk_count, len(configs) - 1, "Hardware RoCEv2"))
+    for left, right, label in groups:
         transform = ax.get_xaxis_transform()
-        ax.plot([left - 0.37, right + 0.37], [-0.16, -0.16], transform=transform,
+        ax.plot([left - 0.37, right + 0.37], [group_y, group_y], transform=transform,
                 color=INK, lw=0.5, clip_on=False)
-        ax.text((left + right) / 2, -0.185, label, transform=transform, ha="center", va="top")
+        ax.text((left + right) / 2, group_y - 0.025, label, transform=transform, ha="center", va="top")
 
 
-def four_spark_slide(hardware_report, output=FIGURES):
+def four_spark_slide(hardware_report, output=FIGURES, *, inline_report=None):
     fig, ax = plt.subplots(figsize=(COLUMN, 2.56))
-    fig.subplots_adjust(left=0.16, right=0.99, bottom=0.27, top=0.90)
+    margins = {"bottom": 0.30, "top": 0.85} if inline_report else {"bottom": 0.27, "top": 0.90}
+    fig.subplots_adjust(left=0.16, right=0.99, **margins)
     fig.text(0.57, 0.97, "Four-Spark full-duplex ring", weight="bold", ha="center", va="top")
-    four_spark_active_goodput(ax, hardware_report)
+    inline_rates = inline_report["inline"]["trial_ring_gbps"] if inline_report is not None else None
+    four_spark_active_goodput(ax, hardware_report, inline_rates)
     ax.set_ylabel("Mean goodput per Spark (Gb/s)")
     style_axes(ax, "y")
     runs = [f"MTU {mtu} from {case['source_run_id']}" for mtu, case in hardware_report["cases"].items()
             if "source_run_id" in case]
     provenance = ", ".join(runs)
-    save(fig, "full-duplex-four-spark", output, provenance=provenance)
+    name = "full-duplex-four-spark-inline" if inline_report is not None else "full-duplex-four-spark"
+    save(fig, name, output, provenance=provenance)
 
 
 def three_spark_duplex(ax, single_panel=False):
@@ -331,9 +346,14 @@ if __name__ == "__main__":
     mode.add_argument("--one-way-verbs", type=Path, help="one-way roce_dpdk0 report")
     mode.add_argument("--slide-charts", action="store_true", help="render the original one-way and three-Spark charts")
     mode.add_argument("--four-spark-ring-slide", type=Path, help="four-Spark hardware perftest report")
+    mode.add_argument("--four-spark-ring-inline", type=Path, help="inline-comparison.json from the four-Spark ring runner")
     parser.add_argument("--output", type=Path, default=FIGURES)
     args = parser.parse_args()
     plt.rcParams.update(PAPER_STYLE)
+    if args.four_spark_ring_inline:
+        hardware = RESULTS / "ring/2026-11-30/full-duplex-four-spark-hardware/comparison.json"
+        four_spark_slide(read_report(hardware), args.output, inline_report=read_report(args.four_spark_ring_inline))
+        raise SystemExit()
     if args.four_spark_ring_slide:
         four_spark_slide(read_report(args.four_spark_ring_slide), args.output)
         raise SystemExit()

@@ -136,7 +136,29 @@ The `roce_dpdk0` run completed on November 29, 2026 (UTC). The benchmark used li
 
 Goodput is the median of three trials. Completion times are medians over 24 sender observations. Both completion timers start when the sender's datapath starts. The application timer includes peer verification and the completion handshake. Spark-01 and Spark-04 used kernel `6.17.0-1021-nvidia` for the archived memfd baseline. All four Sparks used `7.0.0-1025-nvidia` for the verbs run, so the table compares measured runs with a kernel difference. [Comparison JSON][four-verbs-comparison] · [Verbs trial records][four-verbs-raw] · [Endpoint and counter logs][four-verbs-logs] · [Controller and analysis scripts][four-verbs-controller]
 
-On December 1, the four-Spark `roce_dpdk0` scatter/gather baseline with driver-default TX inlining delivered 717.76, 714.14 and 716.45 Gb/s while all senders were active (median 716.45 Gb/s). The all-endpoint `txqs_min_inline=0` bandwidth measurement is pending. [Baseline trials and counters](ring/2026-12-01/four-spark-verbs-inline/default-trials.tar.gz) · [Inlining experiment runner](../tests/run_spark_ring_inline.sh)
+#### mlx5 TX inlining on the four-Spark ring
+
+The December 1 `roce_dpdk0` scatter/gather runs used the same topology, pinned binaries and mlx5 diagnostics. The control left `txqs_min_inline` unset on every worker. The inline run set it to zero on the sender PFs and receiver VFs. Each of the three trials per profile verified 128 GiB with zero retries, receiver misses or port errors.
+
+| TX inlining | Median goodput per Spark (Gb/s) | Median ring goodput (Gb/s) |
+|---|---:|---:|
+| Driver default | 178.52 | 714.06 |
+| `txqs_min_inline=0` on all workers | 195.94 | 783.75 |
+
+The median payload goodput while all eight senders were active rose **9.76%**. The driver-default control was 0.17% below the 178.82 Gb/s per Spark baseline on slide 128 and 0.33% below the earlier December 1 baseline of 179.11 Gb/s per Spark. The mlx5 logs confirmed inline TX on all 24 sender and 24 receiver worker invocations in the inline run. The driver-default control had no inline TX markers. [Inline report](ring/2026-12-01/four-spark-verbs-inline/inline/inline-comparison.json) · [Control report](ring/2026-12-01/four-spark-verbs-inline/driver-default-control/driver-default-comparison.json) · [Earlier baseline trials](ring/2026-12-01/four-spark-verbs-inline/default-trials.tar.gz)
+
+| Run | Trial and endpoint records |
+|---|---|
+| `20261201T202244Z-978455-four-spark-verbs-inline` | [Trials](ring/2026-12-01/four-spark-verbs-inline/inline/results.json) · [Logs and counters](ring/2026-12-01/four-spark-verbs-inline/inline/endpoints.tar.gz) |
+| `20261201T205031Z-996647-four-spark-verbs-driver-default` | [Trials](ring/2026-12-01/four-spark-verbs-inline/driver-default-control/results.json) · [Logs and counters](ring/2026-12-01/four-spark-verbs-inline/driver-default-control/endpoints.tar.gz) |
+
+The slide chart retains the archived 178.82 Gb/s blue bar alongside the inline run. [PDF](figures/full-duplex-four-spark-inline.pdf) · [PNG](figures/full-duplex-four-spark-inline.png)
+
+To measure the inline configuration for slide 128, run `bash tests/run_spark_ring_inline.sh` from `rocev2-dpdk` in a Spark-04 terminal. The runner prompts for sudo on the four Sparks, temporarily sets `txqs_min_inline=0` on every TX and RX worker, and restores the service settings on exit. Pass `--check` to verify the default ring profile without running traffic.
+
+The evidence directory contains `trials/inline-comparison.json`. The report divides the median of three aggregate goodput measurements by four to match the slide's per-Spark bar. It also reports the change from the December 1 driver-default run. If Matplotlib is available, the runner saves the slide chart as PNG and PDF with an added inline bar alongside the archived bars. Otherwise it prints the chart command.
+
+For the driver-default control, run `bash tests/run_spark_ring_inline.sh --driver-default` in a Spark-04 terminal. It uses the same workload and mlx5 diagnostics with `txqs_min_inline` unset on every worker. The run saves `trials/driver-default-comparison.json` with the deltas against both the slide 128 blue bar and the December 1 driver-default baseline.
 
 ### Four-Spark full-duplex hardware RoCEv2 control
 

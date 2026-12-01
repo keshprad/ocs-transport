@@ -1,0 +1,29 @@
+{
+  "metric": "payload goodput from receiver-port counters while all eight senders are active",
+  "driver_default_archive": "default-trials.tar.gz",
+  "driver_default": {
+    "trial_ring_gbps": [
+      717.7553541098528,
+      714.1369585853697,
+      716.4533736684818
+    ],
+    "median_ring_gbps": 716.4533736684818,
+    "median_per_spark_gbps": 179.11334341712046
+  },
+  "txqs_min_inline": 0,
+  "inline": {
+    "trial_ring_gbps": [
+      783.7533313437787,
+      783.4215998561149,
+      783.9824426285779
+    ],
+    "median_ring_gbps": 783.7533313437787,
+    "median_per_spark_gbps": 195.93833283594466
+  },
+  "inline_tx_log_evidence": {
+    "senders_confirmed": 24,
+    "receivers_confirmed": 24,
+    "logs_per_role": 24
+  },
+  "change_percent_vs_driver_default": 9.393487440878179
+}
