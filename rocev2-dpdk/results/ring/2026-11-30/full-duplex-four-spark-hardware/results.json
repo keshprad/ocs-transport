@@ -1,0 +1,892 @@
+{
+  "perftest": "6.30",
+  "binary_sha256": "a0ab25e647a9eede797390161949b196a1e541dfd28b9bdda2e437a3a2305bb3",
+  "sampling_seconds": 10,
+  "write_bytes": 1048576,
+  "qps_per_pcie_path": 1,
+  "placement": "one path per peer, right PCIe2 to the next Spark's left PCIe0",
+  "cases": {
+    "1500": {
+      "ethernet_mtu": 1500,
+      "roce_pmtu": 1024,
+      "endpoints": {
+        "spark-01": {
+          "0": {
+            "address": "198.18.125.18",
+            "device": "rocep1s0f0",
+            "gid_index": 5,
+            "interface": "enp1s0f0np0",
+            "mtu": 1500,
+            "pci": "0000:01:00.0",
+            "pmtu": 1024
+          },
+          "3": {
+            "address": "198.18.125.21",
+            "device": "roceP2p1s0f1",
+            "gid_index": 3,
+            "interface": "enP2p1s0f1np1",
+            "mtu": 1500,
+            "pci": "0002:01:00.1",
+            "pmtu": 1024
+          }
+        },
+        "spark-02": {
+          "0": {
+            "address": "198.18.125.22",
+            "device": "rocep1s0f0",
+            "gid_index": 5,
+            "interface": "enp1s0f0np0",
+            "mtu": 1500,
+            "pci": "0000:01:00.0",
+            "pmtu": 1024
+          },
+          "3": {
+            "address": "198.18.125.29",
+            "device": "roceP2p1s0f1",
+            "gid_index": 3,
+            "interface": "enP2p1s0f1np1",
+            "mtu": 1500,
+            "pci": "0002:01:00.1",
+            "pmtu": 1024
+          }
+        },
+        "spark-03": {
+          "0": {
+            "address": "198.18.125.30",
+            "device": "rocep1s0f0",
+            "gid_index": 5,
+            "interface": "enp1s0f0np0",
+            "mtu": 1500,
+            "pci": "0000:01:00.0",
+            "pmtu": 1024
+          },
+          "3": {
+            "address": "198.18.125.37",
+            "device": "roceP2p1s0f1",
+            "gid_index": 3,
+            "interface": "enP2p1s0f1np1",
+            "mtu": 1500,
+            "pci": "0002:01:00.1",
+            "pmtu": 1024
+          }
+        },
+        "spark-04": {
+          "0": {
+            "address": "198.18.125.38",
+            "device": "rocep1s0f0",
+            "gid_index": 5,
+            "interface": "enp1s0f0np0",
+            "mtu": 1500,
+            "pci": "0000:01:00.0",
+            "pmtu": 1024
+          },
+          "3": {
+            "address": "198.18.125.17",
+            "device": "roceP2p1s0f1",
+            "gid_index": 3,
+            "interface": "enP2p1s0f1np1",
+            "mtu": 1500,
+            "pci": "0002:01:00.1",
+            "pmtu": 1024
+          }
+        }
+      },
+      "trials": [
+        {
+          "clock_offset_bounds_ns": {
+            "spark-01": [
+              1635255,
+              347815194
+            ],
+            "spark-02": [
+              -1683639,
+              384090529
+            ],
+            "spark-03": [
+              3724696,
+              373783154
+            ],
+            "spark-04": [
+              -1687989,
+              380925690
+            ]
+          },
+          "common_sample_lower_bound_ns": 9586597565,
+          "rails": {
+            "spark-01-to-spark-02": {
+              "aggregate": {
+                "size_bytes": 1048576,
+                "iterations": 110342,
+                "peak_gbps": 0.0,
+                "average_gbps": 185.11,
+                "message_rate_mpps": 0.022067
+              },
+              "local": {
+                "size_bytes": 1048576,
+                "iterations": 110342,
+                "peak_gbps": 0.0,
+                "average_gbps": 92.56,
+                "message_rate_mpps": 0.011034
+              },
+              "remote": {
+                "size_bytes": 1048576,
+                "iterations": 110339,
+                "peak_gbps": 0.0,
+                "average_gbps": 92.55,
+                "message_rate_mpps": 0.011033
+              }
+            },
+            "spark-02-to-spark-03": {
+              "aggregate": {
+                "size_bytes": 1048576,
+                "iterations": 110341,
+                "peak_gbps": 0.0,
+                "average_gbps": 185.12,
+                "message_rate_mpps": 0.022068
+              },
+              "local": {
+                "size_bytes": 1048576,
+                "iterations": 110341,
+                "peak_gbps": 0.0,
+                "average_gbps": 92.55,
+                "message_rate_mpps": 0.011033
+              },
+              "remote": {
+                "size_bytes": 1048576,
+                "iterations": 110346,
+                "peak_gbps": 0.0,
+                "average_gbps": 92.56,
+                "message_rate_mpps": 0.011034
+              }
+            },
+            "spark-03-to-spark-04": {
+              "aggregate": {
+                "size_bytes": 1048576,
+                "iterations": 110328,
+                "peak_gbps": 0.0,
+                "average_gbps": 185.09,
+                "message_rate_mpps": 0.022065
+              },
+              "local": {
+                "size_bytes": 1048576,
+                "iterations": 110328,
+                "peak_gbps": 0.0,
+                "average_gbps": 92.54,
+                "message_rate_mpps": 0.011032
+              },
+              "remote": {
+                "size_bytes": 1048576,
+                "iterations": 110327,
+                "peak_gbps": 0.0,
+                "average_gbps": 92.55,
+                "message_rate_mpps": 0.011033
+              }
+            },
+            "spark-04-to-spark-01": {
+              "aggregate": {
+                "size_bytes": 1048576,
+                "iterations": 110348,
+                "peak_gbps": 0.0,
+                "average_gbps": 185.11,
+                "message_rate_mpps": 0.022067
+              },
+              "local": {
+                "size_bytes": 1048576,
+                "iterations": 110348,
+                "peak_gbps": 0.0,
+                "average_gbps": 92.56,
+                "message_rate_mpps": 0.011035
+              },
+              "remote": {
+                "size_bytes": 1048576,
+                "iterations": 110324,
+                "peak_gbps": 0.0,
+                "average_gbps": 92.54,
+                "message_rate_mpps": 0.011032
+              }
+            }
+          },
+          "payload_gbps": 740.4300000000001,
+          "attempt": 1
+        },
+        {
+          "clock_offset_bounds_ns": {
+            "spark-01": [
+              1148439,
+              386322750
+            ],
+            "spark-02": [
+              -1783981,
+              388971115
+            ],
+            "spark-03": [
+              4898175,
+              368277365
+            ],
+            "spark-04": [
+              -1478309,
+              363725895
+            ]
+          },
+          "common_sample_lower_bound_ns": 9540352941,
+          "rails": {
+            "spark-01-to-spark-02": {
+              "aggregate": {
+                "size_bytes": 1048576,
+                "iterations": 110349,
+                "peak_gbps": 0.0,
+                "average_gbps": 185.11,
+                "message_rate_mpps": 0.022067
+              },
+              "local": {
+                "size_bytes": 1048576,
+                "iterations": 110349,
+                "peak_gbps": 0.0,
+                "average_gbps": 92.56,
+                "message_rate_mpps": 0.011035
+              },
+              "remote": {
+                "size_bytes": 1048576,
+                "iterations": 110325,
+                "peak_gbps": 0.0,
+                "average_gbps": 92.54,
+                "message_rate_mpps": 0.011032
+              }
+            },
+            "spark-02-to-spark-03": {
+              "aggregate": {
+                "size_bytes": 1048576,
+                "iterations": 110324,
+                "peak_gbps": 0.0,
+                "average_gbps": 185.1,
+                "message_rate_mpps": 0.022066
+              },
+              "local": {
+                "size_bytes": 1048576,
+                "iterations": 110324,
+                "peak_gbps": 0.0,
+                "average_gbps": 92.54,
+                "message_rate_mpps": 0.011032
+              },
+              "remote": {
+                "size_bytes": 1048576,
+                "iterations": 110347,
+                "peak_gbps": 0.0,
+                "average_gbps": 92.56,
+                "message_rate_mpps": 0.011034
+              }
+            },
+            "spark-03-to-spark-04": {
+              "aggregate": {
+                "size_bytes": 1048576,
+                "iterations": 110338,
+                "peak_gbps": 0.0,
+                "average_gbps": 185.12,
+                "message_rate_mpps": 0.022068
+              },
+              "local": {
+                "size_bytes": 1048576,
+                "iterations": 110338,
+                "peak_gbps": 0.0,
+                "average_gbps": 92.56,
+                "message_rate_mpps": 0.011033
+              },
+              "remote": {
+                "size_bytes": 1048576,
+                "iterations": 110360,
+                "peak_gbps": 0.0,
+                "average_gbps": 92.57,
+                "message_rate_mpps": 0.011035
+              }
+            },
+            "spark-04-to-spark-01": {
+              "aggregate": {
+                "size_bytes": 1048576,
+                "iterations": 110334,
+                "peak_gbps": 0.0,
+                "average_gbps": 185.1,
+                "message_rate_mpps": 0.022065
+              },
+              "local": {
+                "size_bytes": 1048576,
+                "iterations": 110334,
+                "peak_gbps": 0.0,
+                "average_gbps": 92.55,
+                "message_rate_mpps": 0.011032
+              },
+              "remote": {
+                "size_bytes": 1048576,
+                "iterations": 110331,
+                "peak_gbps": 0.0,
+                "average_gbps": 92.55,
+                "message_rate_mpps": 0.011033
+              }
+            }
+          },
+          "payload_gbps": 740.4300000000001,
+          "attempt": 2
+        },
+        {
+          "clock_offset_bounds_ns": {
+            "spark-01": [
+              1147998,
+              381532551
+            ],
+            "spark-02": [
+              -1874657,
+              386275935
+            ],
+            "spark-03": [
+              5227333,
+              394186792
+            ],
+            "spark-04": [
+              -1765429,
+              368691734
+            ]
+          },
+          "common_sample_lower_bound_ns": 9567107551,
+          "rails": {
+            "spark-01-to-spark-02": {
+              "aggregate": {
+                "size_bytes": 1048576,
+                "iterations": 110326,
+                "peak_gbps": 0.0,
+                "average_gbps": 185.11,
+                "message_rate_mpps": 0.022067
+              },
+              "local": {
+                "size_bytes": 1048576,
+                "iterations": 110326,
+                "peak_gbps": 0.0,
+                "average_gbps": 92.55,
+                "message_rate_mpps": 0.011032
+              },
+              "remote": {
+                "size_bytes": 1048576,
+                "iterations": 110346,
+                "peak_gbps": 0.0,
+                "average_gbps": 92.56,
+                "message_rate_mpps": 0.011034
+              }
+            },
+            "spark-02-to-spark-03": {
+              "aggregate": {
+                "size_bytes": 1048576,
+                "iterations": 110357,
+                "peak_gbps": 0.0,
+                "average_gbps": 185.14,
+                "message_rate_mpps": 0.02207
+              },
+              "local": {
+                "size_bytes": 1048576,
+                "iterations": 110357,
+                "peak_gbps": 0.0,
+                "average_gbps": 92.57,
+                "message_rate_mpps": 0.011035
+              },
+              "remote": {
+                "size_bytes": 1048576,
+                "iterations": 110359,
+                "peak_gbps": 0.0,
+                "average_gbps": 92.57,
+                "message_rate_mpps": 0.011035
+              }
+            },
+            "spark-03-to-spark-04": {
+              "aggregate": {
+                "size_bytes": 1048576,
+                "iterations": 110327,
+                "peak_gbps": 0.0,
+                "average_gbps": 185.1,
+                "message_rate_mpps": 0.022066
+              },
+              "local": {
+                "size_bytes": 1048576,
+                "iterations": 110327,
+                "peak_gbps": 0.0,
+                "average_gbps": 92.55,
+                "message_rate_mpps": 0.011033
+              },
+              "remote": {
+                "size_bytes": 1048576,
+                "iterations": 110325,
+                "peak_gbps": 0.0,
+                "average_gbps": 92.55,
+                "message_rate_mpps": 0.011033
+              }
+            },
+            "spark-04-to-spark-01": {
+              "aggregate": {
+                "size_bytes": 1048576,
+                "iterations": 110323,
+                "peak_gbps": 0.0,
+                "average_gbps": 185.11,
+                "message_rate_mpps": 0.022067
+              },
+              "local": {
+                "size_bytes": 1048576,
+                "iterations": 110323,
+                "peak_gbps": 0.0,
+                "average_gbps": 92.54,
+                "message_rate_mpps": 0.011032
+              },
+              "remote": {
+                "size_bytes": 1048576,
+                "iterations": 110358,
+                "peak_gbps": 0.0,
+                "average_gbps": 92.57,
+                "message_rate_mpps": 0.011035
+              }
+            }
+          },
+          "payload_gbps": 740.46,
+          "attempt": 3
+        }
+      ],
+      "failed_attempts": [],
+      "median_payload_gbps": 740.4300000000001
+    },
+    "4200": {
+      "ethernet_mtu": 4200,
+      "roce_pmtu": 4096,
+      "endpoints": {
+        "spark-01": {
+          "0": {
+            "address": "198.18.125.18",
+            "device": "rocep1s0f0",
+            "gid_index": 5,
+            "interface": "enp1s0f0np0",
+            "mtu": 4200,
+            "pci": "0000:01:00.0",
+            "pmtu": 4096
+          },
+          "3": {
+            "address": "198.18.125.21",
+            "device": "roceP2p1s0f1",
+            "gid_index": 3,
+            "interface": "enP2p1s0f1np1",
+            "mtu": 4200,
+            "pci": "0002:01:00.1",
+            "pmtu": 4096
+          }
+        },
+        "spark-02": {
+          "0": {
+            "address": "198.18.125.22",
+            "device": "rocep1s0f0",
+            "gid_index": 5,
+            "interface": "enp1s0f0np0",
+            "mtu": 4200,
+            "pci": "0000:01:00.0",
+            "pmtu": 4096
+          },
+          "3": {
+            "address": "198.18.125.29",
+            "device": "roceP2p1s0f1",
+            "gid_index": 3,
+            "interface": "enP2p1s0f1np1",
+            "mtu": 4200,
+            "pci": "0002:01:00.1",
+            "pmtu": 4096
+          }
+        },
+        "spark-03": {
+          "0": {
+            "address": "198.18.125.30",
+            "device": "rocep1s0f0",
+            "gid_index": 5,
+            "interface": "enp1s0f0np0",
+            "mtu": 4200,
+            "pci": "0000:01:00.0",
+            "pmtu": 4096
+          },
+          "3": {
+            "address": "198.18.125.37",
+            "device": "roceP2p1s0f1",
+            "gid_index": 3,
+            "interface": "enP2p1s0f1np1",
+            "mtu": 4200,
+            "pci": "0002:01:00.1",
+            "pmtu": 4096
+          }
+        },
+        "spark-04": {
+          "0": {
+            "address": "198.18.125.38",
+            "device": "rocep1s0f0",
+            "gid_index": 5,
+            "interface": "enp1s0f0np0",
+            "mtu": 4200,
+            "pci": "0000:01:00.0",
+            "pmtu": 4096
+          },
+          "3": {
+            "address": "198.18.125.17",
+            "device": "roceP2p1s0f1",
+            "gid_index": 3,
+            "interface": "enP2p1s0f1np1",
+            "mtu": 4200,
+            "pci": "0002:01:00.1",
+            "pmtu": 4096
+          }
+        }
+      },
+      "trials": [
+        {
+          "clock_offset_bounds_ns": {
+            "spark-01": [
+              1044734,
+              385090243
+            ],
+            "spark-02": [
+              -3259866,
+              368534534
+            ],
+            "spark-03": [
+              4962609,
+              366232562
+            ],
+            "spark-04": [
+              -1539076,
+              374623673
+            ]
+          },
+          "common_sample_lower_bound_ns": 9588676366,
+          "rails": {
+            "spark-01-to-spark-02": {
+              "aggregate": {
+                "size_bytes": 1048576,
+                "iterations": 116859,
+                "peak_gbps": 0.0,
+                "average_gbps": 196.06,
+                "message_rate_mpps": 0.023373
+              },
+              "local": {
+                "size_bytes": 1048576,
+                "iterations": 116859,
+                "peak_gbps": 0.0,
+                "average_gbps": 98.03,
+                "message_rate_mpps": 0.011686
+              },
+              "remote": {
+                "size_bytes": 1048576,
+                "iterations": 116876,
+                "peak_gbps": 0.0,
+                "average_gbps": 98.04,
+                "message_rate_mpps": 0.011687
+              }
+            },
+            "spark-02-to-spark-03": {
+              "aggregate": {
+                "size_bytes": 1048576,
+                "iterations": 116854,
+                "peak_gbps": 0.0,
+                "average_gbps": 196.05,
+                "message_rate_mpps": 0.023371
+              },
+              "local": {
+                "size_bytes": 1048576,
+                "iterations": 116854,
+                "peak_gbps": 0.0,
+                "average_gbps": 98.02,
+                "message_rate_mpps": 0.011685
+              },
+              "remote": {
+                "size_bytes": 1048576,
+                "iterations": 116866,
+                "peak_gbps": 0.0,
+                "average_gbps": 98.03,
+                "message_rate_mpps": 0.011686
+              }
+            },
+            "spark-03-to-spark-04": {
+              "aggregate": {
+                "size_bytes": 1048576,
+                "iterations": 116869,
+                "peak_gbps": 0.0,
+                "average_gbps": 196.08,
+                "message_rate_mpps": 0.023375
+              },
+              "local": {
+                "size_bytes": 1048576,
+                "iterations": 116869,
+                "peak_gbps": 0.0,
+                "average_gbps": 98.03,
+                "message_rate_mpps": 0.011686
+              },
+              "remote": {
+                "size_bytes": 1048576,
+                "iterations": 116897,
+                "peak_gbps": 0.0,
+                "average_gbps": 98.05,
+                "message_rate_mpps": 0.011688
+              }
+            },
+            "spark-04-to-spark-01": {
+              "aggregate": {
+                "size_bytes": 1048576,
+                "iterations": 116854,
+                "peak_gbps": 0.0,
+                "average_gbps": 196.08,
+                "message_rate_mpps": 0.023374
+              },
+              "local": {
+                "size_bytes": 1048576,
+                "iterations": 116854,
+                "peak_gbps": 0.0,
+                "average_gbps": 98.02,
+                "message_rate_mpps": 0.011685
+              },
+              "remote": {
+                "size_bytes": 1048576,
+                "iterations": 116899,
+                "peak_gbps": 0.0,
+                "average_gbps": 98.06,
+                "message_rate_mpps": 0.011689
+              }
+            }
+          },
+          "payload_gbps": 784.27,
+          "attempt": 1
+        },
+        {
+          "clock_offset_bounds_ns": {
+            "spark-01": [
+              678261,
+              392995155
+            ],
+            "spark-02": [
+              -2061701,
+              381805856
+            ],
+            "spark-03": [
+              4915543,
+              384223614
+            ],
+            "spark-04": [
+              -1472596,
+              396647419
+            ]
+          },
+          "common_sample_lower_bound_ns": 9572132880,
+          "rails": {
+            "spark-01-to-spark-02": {
+              "aggregate": {
+                "size_bytes": 1048576,
+                "iterations": 116954,
+                "peak_gbps": 0.0,
+                "average_gbps": 196.05,
+                "message_rate_mpps": 0.023371
+              },
+              "local": {
+                "size_bytes": 1048576,
+                "iterations": 116954,
+                "peak_gbps": 0.0,
+                "average_gbps": 98.01,
+                "message_rate_mpps": 0.011684
+              },
+              "remote": {
+                "size_bytes": 1048576,
+                "iterations": 116872,
+                "peak_gbps": 0.0,
+                "average_gbps": 98.04,
+                "message_rate_mpps": 0.011687
+              }
+            },
+            "spark-02-to-spark-03": {
+              "aggregate": {
+                "size_bytes": 1048576,
+                "iterations": 116875,
+                "peak_gbps": 0.0,
+                "average_gbps": 196.06,
+                "message_rate_mpps": 0.023373
+              },
+              "local": {
+                "size_bytes": 1048576,
+                "iterations": 116875,
+                "peak_gbps": 0.0,
+                "average_gbps": 98.04,
+                "message_rate_mpps": 0.011687
+              },
+              "remote": {
+                "size_bytes": 1048576,
+                "iterations": 116867,
+                "peak_gbps": 0.0,
+                "average_gbps": 98.03,
+                "message_rate_mpps": 0.011686
+              }
+            },
+            "spark-03-to-spark-04": {
+              "aggregate": {
+                "size_bytes": 1048576,
+                "iterations": 116881,
+                "peak_gbps": 0.0,
+                "average_gbps": 196.09,
+                "message_rate_mpps": 0.023376
+              },
+              "local": {
+                "size_bytes": 1048576,
+                "iterations": 116881,
+                "peak_gbps": 0.0,
+                "average_gbps": 98.04,
+                "message_rate_mpps": 0.011687
+              },
+              "remote": {
+                "size_bytes": 1048576,
+                "iterations": 116893,
+                "peak_gbps": 0.0,
+                "average_gbps": 98.05,
+                "message_rate_mpps": 0.011688
+              }
+            },
+            "spark-04-to-spark-01": {
+              "aggregate": {
+                "size_bytes": 1048576,
+                "iterations": 116858,
+                "peak_gbps": 0.0,
+                "average_gbps": 196.05,
+                "message_rate_mpps": 0.023371
+              },
+              "local": {
+                "size_bytes": 1048576,
+                "iterations": 116858,
+                "peak_gbps": 0.0,
+                "average_gbps": 98.02,
+                "message_rate_mpps": 0.011685
+              },
+              "remote": {
+                "size_bytes": 1048576,
+                "iterations": 116857,
+                "peak_gbps": 0.0,
+                "average_gbps": 98.02,
+                "message_rate_mpps": 0.011685
+              }
+            }
+          },
+          "payload_gbps": 784.25,
+          "attempt": 2
+        },
+        {
+          "clock_offset_bounds_ns": {
+            "spark-01": [
+              391833,
+              359728950
+            ],
+            "spark-02": [
+              -2056156,
+              369849222
+            ],
+            "spark-03": [
+              4802411,
+              417421126
+            ],
+            "spark-04": [
+              -1401988,
+              366999971
+            ]
+          },
+          "common_sample_lower_bound_ns": 9555748707,
+          "rails": {
+            "spark-01-to-spark-02": {
+              "aggregate": {
+                "size_bytes": 1048576,
+                "iterations": 116877,
+                "peak_gbps": 0.0,
+                "average_gbps": 196.08,
+                "message_rate_mpps": 0.023374
+              },
+              "local": {
+                "size_bytes": 1048576,
+                "iterations": 116877,
+                "peak_gbps": 0.0,
+                "average_gbps": 98.04,
+                "message_rate_mpps": 0.011687
+              },
+              "remote": {
+                "size_bytes": 1048576,
+                "iterations": 116874,
+                "peak_gbps": 0.0,
+                "average_gbps": 98.04,
+                "message_rate_mpps": 0.011687
+              }
+            },
+            "spark-02-to-spark-03": {
+              "aggregate": {
+                "size_bytes": 1048576,
+                "iterations": 116857,
+                "peak_gbps": 0.0,
+                "average_gbps": 196.06,
+                "message_rate_mpps": 0.023373
+              },
+              "local": {
+                "size_bytes": 1048576,
+                "iterations": 116857,
+                "peak_gbps": 0.0,
+                "average_gbps": 98.03,
+                "message_rate_mpps": 0.011686
+              },
+              "remote": {
+                "size_bytes": 1048576,
+                "iterations": 116875,
+                "peak_gbps": 0.0,
+                "average_gbps": 98.04,
+                "message_rate_mpps": 0.011687
+              }
+            },
+            "spark-03-to-spark-04": {
+              "aggregate": {
+                "size_bytes": 1048576,
+                "iterations": 116895,
+                "peak_gbps": 0.0,
+                "average_gbps": 196.1,
+                "message_rate_mpps": 0.023377
+              },
+              "local": {
+                "size_bytes": 1048576,
+                "iterations": 116895,
+                "peak_gbps": 0.0,
+                "average_gbps": 98.05,
+                "message_rate_mpps": 0.011689
+              },
+              "remote": {
+                "size_bytes": 1048576,
+                "iterations": 116894,
+                "peak_gbps": 0.0,
+                "average_gbps": 98.05,
+                "message_rate_mpps": 0.011689
+              }
+            },
+            "spark-04-to-spark-01": {
+              "aggregate": {
+                "size_bytes": 1048576,
+                "iterations": 116869,
+                "peak_gbps": 0.0,
+                "average_gbps": 196.07,
+                "message_rate_mpps": 0.023373
+              },
+              "local": {
+                "size_bytes": 1048576,
+                "iterations": 116869,
+                "peak_gbps": 0.0,
+                "average_gbps": 98.03,
+                "message_rate_mpps": 0.011687
+              },
+              "remote": {
+                "size_bytes": 1048576,
+                "iterations": 116873,
+                "peak_gbps": 0.0,
+                "average_gbps": 98.04,
+                "message_rate_mpps": 0.011687
+              }
+            }
+          },
+          "payload_gbps": 784.31,
+          "attempt": 3
+        }
+      ],
+      "failed_attempts": [],
+      "median_payload_gbps": 784.27
+    }
+  }
+}

@@ -1,0 +1,46 @@
+{
+  "cases": {
+    "1500": {
+      "source_run_id": "20261130T201608Z-four-spark-hardware",
+      "source_report": "results.json",
+      "ethernet_mtu": 1500,
+      "roce_pmtu": 1024,
+      "median_payload_gbps": 740.4300000000001,
+      "trials": [
+        {
+          "payload_gbps": 740.4300000000001,
+          "attempt": 1
+        },
+        {
+          "payload_gbps": 740.4300000000001,
+          "attempt": 2
+        },
+        {
+          "payload_gbps": 740.46,
+          "attempt": 3
+        }
+      ]
+    },
+    "4200": {
+      "source_run_id": "20261130T203806Z-four-spark-hardware-mtu4200",
+      "source_report": "../20261130T203806Z-four-spark-hardware-mtu4200/results.json",
+      "ethernet_mtu": 4200,
+      "roce_pmtu": 4096,
+      "median_payload_gbps": 784.28,
+      "trials": [
+        {
+          "payload_gbps": 784.28,
+          "attempt": 1
+        },
+        {
+          "payload_gbps": 784.25,
+          "attempt": 2
+        },
+        {
+          "payload_gbps": 784.3100000000001,
+          "attempt": 3
+        }
+      ]
+    }
+  }
+}

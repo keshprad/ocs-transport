@@ -1,0 +1,10 @@
+[
+  "/usr/bin/setpriv",
+  "--ambient-caps=-all",
+  "--inh-caps=-all",
+  "/usr/bin/taskset",
+  "--cpu-list",
+  "1",
+  "/tmp/ocs-verbs-lat-nmUrHAvU/roce_app_write",
+  "/tmp/lat-h13cy8n1/tx.sock"
+]

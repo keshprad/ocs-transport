@@ -1,0 +1,10 @@
+{
+  "verified_bytes": 70400,
+  "retries": 0,
+  "application": {
+    "median_us": 12.416,
+    "p95_us": 14.384,
+    "p99_us": 20.129,
+    "max_us": 33.2
+  }
+}

@@ -1,0 +1,4 @@
+application listener ready
+WRITE complete: 70400 bytes, 1100 packets, 0 retries, peer verified
+BANDWIDTH role=tx payload_bytes=70400 elapsed_ns=12479510 thread_cpu_ns=12478704 payload_gbps=0.045 poll_cores=1.000 writes=1100 qps=1 workers=1 start_ns=226472634203420 poll_minor_faults=4 poll_major_faults=0 send_window=256 tx_burst=16 tx_mode=copy
+PORT_STATS rx_packets=1100 tx_packets=1100 missed=0 rx_errors=0 tx_errors=0 rx_nombuf=0

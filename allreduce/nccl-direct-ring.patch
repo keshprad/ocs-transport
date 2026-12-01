@@ -1,0 +1,33 @@
+--- a/src/graph/search.cc
++++ b/src/graph/search.cc
+@@ -1286,6 +1286,30 @@
+     } else {
+       NCCLCHECK(getNvlsNetDev(comm, graph, channelId, &netId));
+     }
++    // A direct-attach ring needs separate NICs for its incoming and outgoing edges.
++    const char* ringHca = nullptr;
++    if (graph->pattern == NCCL_TOPO_PATTERN_RING && peerRank >= 0) {
++      ringHca = ncclGetEnv(peerRank == rank ? "OCS_NCCL_RING_RX_HCA" : "OCS_NCCL_RING_TX_HCA");
++    }
++    if (ringHca && *ringHca) {
++      int matches = 0;
++      struct ncclTopoNodeSet* nets = comm->topo->nodes + NET;
++      for (int i = 0; i < nets->count; i++) {
++        struct ncclTopoNode* net = nets->nodes + i;
++        ncclNetProperties_t properties;
++        NCCLCHECK(comm->ncclNet->getProperties(net->net.dev, &properties));
++        if (strcmp(properties.name, ringHca) == 0) {
++          netId = net->id;
++          ++matches;
++        }
++      }
++      if (matches != 1) {
++        WARN("OCS ring rank %d: expected one active NIC named %s, found %d", rank, ringHca, matches);
++        return ncclInvalidUsage;
++      }
++      INFO(NCCL_INIT | NCCL_NET, "OCS ring NIC rank %d %s %s", rank,
++           peerRank == rank ? "RX" : "TX", ringHca);
++    }
+     NCCLCHECK(ncclTopoIdToNetDev(comm->topo, netId, &netDev));
+     if (dev) *dev = netDev;
+     if (id) *id = netId;

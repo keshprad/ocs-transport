@@ -1,0 +1,13 @@
+{
+  "mode": "rx",
+  "host": "spark-28a3",
+  "kernel": "6.17.0-1021-nvidia",
+  "size": 64,
+  "warmup": 100,
+  "samples": 1000,
+  "pmtu": 1024,
+  "binary_sha256": {
+    "roce_write": "ad7c92f8f759cf665f73a9e086eff27c75df405501c8f0d66e564dc133773b29",
+    "roce_app_write": "e1b69494012e4ac9a69653a1255766173903f00850660fc20b573a007f061897"
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "median_us": 3.392,
+  "p95_us": 3.904,
+  "p99_us": 3.936,
+  "max_us": 30.608,
+  "warmup": 100,
+  "samples": 1000,
+  "verified_bytes": 70400
+}

@@ -1,0 +1,26 @@
+{
+  "memfd": {
+    "trials": 3,
+    "directions_per_trial": 8,
+    "verified_gib_total": 384.0,
+    "active_window_gbps": 715.5257460085654,
+    "whole_batch_gbps": 697.4298141387595,
+    "median_datapath_completion_s": 1.5325065275,
+    "median_application_completion_s": 13.3888046565
+  },
+  "roce_dpdk0": {
+    "trials": 3,
+    "directions_per_trial": 8,
+    "verified_gib_total": 384.0,
+    "active_window_gbps": 715.2875978110942,
+    "whole_batch_gbps": 690.0863520730675,
+    "median_datapath_completion_s": 1.5404004975,
+    "median_application_completion_s": 13.299433482
+  },
+  "delta_percent": {
+    "active_window_gbps": -0.033282966937209224,
+    "whole_batch_gbps": -1.052932053780975,
+    "median_datapath_completion_s": 0.5151018842887156,
+    "median_application_completion_s": -0.6675067475617524
+  }
+}

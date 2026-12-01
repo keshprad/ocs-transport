@@ -1,0 +1,87 @@
+{
+  "roce": "false",
+  "links": {
+    "enp1s0f0np0": {
+      "up": true,
+      "mtu": 1500,
+      "addresses": {
+        "10.61.0.6/30": {
+          "label": "enp1s0f0np0"
+        },
+        "198.18.61.18/30": {
+          "label": "enp1s0f0np0"
+        }
+      },
+      "routes": [
+        "10.61.0.4/30 dev enp1s0f0np0 proto kernel scope link src 10.61.0.6",
+        "198.18.61.16/30 dev enp1s0f0np0 proto kernel scope link src 198.18.61.18",
+        "broadcast 10.61.0.7 dev enp1s0f0np0 table local proto kernel scope link src 10.61.0.6",
+        "broadcast 198.18.61.19 dev enp1s0f0np0 table local proto kernel scope link src 198.18.61.18",
+        "local 10.61.0.6 dev enp1s0f0np0 table local proto kernel scope host src 10.61.0.6",
+        "local 198.18.61.18 dev enp1s0f0np0 table local proto kernel scope host src 198.18.61.18"
+      ]
+    },
+    "enP2p1s0f0np0": {
+      "up": true,
+      "mtu": 1500,
+      "addresses": {},
+      "routes": []
+    },
+    "enp1s0f1np1": {
+      "up": true,
+      "mtu": 1500,
+      "addresses": {
+        "192.168.200.12/24": {
+          "broadcast": "192.168.200.255",
+          "label": "enp1s0f1np1",
+          "noprefixroute": true
+        },
+        "10.61.0.9/30": {
+          "label": "enp1s0f1np1"
+        },
+        "198.18.61.1/30": {
+          "label": "enp1s0f1np1"
+        }
+      },
+      "routes": [
+        "10.61.0.8/30 dev enp1s0f1np1 proto kernel scope link src 10.61.0.9",
+        "192.168.200.0/24 dev enp1s0f1np1 proto kernel scope link src 192.168.200.12 metric 106",
+        "198.18.61.0/30 dev enp1s0f1np1 proto kernel scope link src 198.18.61.1",
+        "broadcast 10.61.0.11 dev enp1s0f1np1 table local proto kernel scope link src 10.61.0.9",
+        "broadcast 192.168.200.255 dev enp1s0f1np1 table local proto kernel scope link src 192.168.200.12",
+        "broadcast 198.18.61.3 dev enp1s0f1np1 table local proto kernel scope link src 198.18.61.1",
+        "local 10.61.0.9 dev enp1s0f1np1 table local proto kernel scope host src 10.61.0.9",
+        "local 192.168.200.12 dev enp1s0f1np1 table local proto kernel scope host src 192.168.200.12",
+        "local 198.18.61.1 dev enp1s0f1np1 table local proto kernel scope host src 198.18.61.1"
+      ]
+    },
+    "enP2p1s0f1np1": {
+      "up": true,
+      "mtu": 1500,
+      "addresses": {
+        "192.168.201.12/24": {
+          "broadcast": "192.168.201.255",
+          "label": "enP2p1s0f1np1",
+          "noprefixroute": true
+        },
+        "10.61.0.21/30": {
+          "label": "enP2p1s0f1np1"
+        },
+        "198.18.61.5/30": {
+          "label": "enP2p1s0f1np1"
+        }
+      },
+      "routes": [
+        "10.61.0.20/30 dev enP2p1s0f1np1 proto kernel scope link src 10.61.0.21",
+        "192.168.201.0/24 dev enP2p1s0f1np1 proto kernel scope link src 192.168.201.12 metric 107",
+        "198.18.61.4/30 dev enP2p1s0f1np1 proto kernel scope link src 198.18.61.5",
+        "broadcast 10.61.0.23 dev enP2p1s0f1np1 table local proto kernel scope link src 10.61.0.21",
+        "broadcast 192.168.201.255 dev enP2p1s0f1np1 table local proto kernel scope link src 192.168.201.12",
+        "broadcast 198.18.61.7 dev enP2p1s0f1np1 table local proto kernel scope link src 198.18.61.5",
+        "local 10.61.0.21 dev enP2p1s0f1np1 table local proto kernel scope host src 10.61.0.21",
+        "local 192.168.201.12 dev enP2p1s0f1np1 table local proto kernel scope host src 192.168.201.12",
+        "local 198.18.61.5 dev enP2p1s0f1np1 table local proto kernel scope host src 198.18.61.5"
+      ]
+    }
+  }
+}
