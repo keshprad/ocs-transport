@@ -136,6 +136,8 @@ The `roce_dpdk0` run completed on November 29, 2026 (UTC). The benchmark used li
 
 Goodput is the median of three trials. Completion times are medians over 24 sender observations. Both completion timers start when the sender's datapath starts. The application timer includes peer verification and the completion handshake. Spark-01 and Spark-04 used kernel `6.17.0-1021-nvidia` for the archived memfd baseline. All four Sparks used `7.0.0-1025-nvidia` for the verbs run, so the table compares measured runs with a kernel difference. [Comparison JSON][four-verbs-comparison] · [Verbs trial records][four-verbs-raw] · [Endpoint and counter logs][four-verbs-logs] · [Controller and analysis scripts][four-verbs-controller]
 
+On December 1, the four-Spark `roce_dpdk0` scatter/gather baseline with driver-default TX inlining delivered 717.76, 714.14 and 716.45 Gb/s while all senders were active (median 716.45 Gb/s). The all-endpoint `txqs_min_inline=0` bandwidth measurement is pending. [Baseline trials and counters](ring/2026-12-01/four-spark-verbs-inline/default-trials.tar.gz) · [Inlining experiment runner](../tests/run_spark_ring_inline.sh)
+
 ### Four-Spark full-duplex hardware RoCEv2 control
 
 The four-Spark ring ran in both directions on all four 100 Gb/s cables. Native perftest 6.30 used one RC queue pair per peer path, 1 MiB WRITEs, and the same PCIe placement as DPDK: each Spark's right PCIe2 function connected to the next Spark's left PCIe0 function. The three trials at each MTU sampled for 10 seconds per endpoint while all endpoints were active. The runner pinned the left PCIe0 endpoint to CPU 5 and the right PCIe2 endpoint to CPU 16 on every Spark.

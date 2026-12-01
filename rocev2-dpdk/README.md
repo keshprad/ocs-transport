@@ -19,6 +19,24 @@ test memory region to the peer and assumes both processes are cooperating.
 [CONFORMANCE.md](CONFORMANCE.md) records the specification mapping, verification
 commands, Spark hardware evidence, and implementation notes from BURST.
 
+## Default four-Spark full-duplex profile
+
+Use `roce_dpdk0` with application-backed scatter/gather and the mlx5 driver's
+default TX inlining settings. Each Spark has two peers.
+
+| Setting | Four-Spark configuration |
+| --- | --- |
+| Ethernet MTU / RoCE path MTU | 4200 / 4096 bytes |
+| DPDK packet-pool page size | 2 MiB |
+| Queue pairs | 16 per directed peer connection |
+| PCIe placement | One path per peer, carrying both TX and RX. TX uses the physical function and RX uses a virtual function on that same port. |
+| Worker processes per Spark | Four, with one TX and one RX process for each peer |
+| DPDK polling threads per Spark | 16 pinned threads, four per worker process |
+
+For NCCL allreduce, use the `roce_dpdk0` verbs plugin and set
+`NCCL_BUFFSIZE=16777216` (16 MiB). The standalone ring bandwidth benchmark
+uses DPDK directly. [Recorded NCCL configuration](../allreduce/results/2026-12-01/slice-tuning/buffer-16MiB/config.json)
+
 ## Application-owned buffers
 
 Append `--app-socket PATH` to the `roce_write` arguments on each
