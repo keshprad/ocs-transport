@@ -26,10 +26,7 @@ def plot_slide_read_latency(rows, output):
         values = [median(row[key] for row in trials) for key in ("median_us", "p95_us", "p99_us")]
         bars = ax.bar([index + offset for index in range(3)], values, width=0.19, linewidth=0.6,
                       label=label, **fill)
-        labels = ax.bar_label(bars, fmt="%.2f", padding=2, fontsize=6)
-        if mode == "inline":
-            labels[0].set_bbox(dict(boxstyle="square,pad=0.12", facecolor="white",
-                                    edgecolor="#137333", linewidth=0.8))
+        ax.bar_label(bars, fmt="%.2f", padding=2, fontsize=6)
     style_axes(ax, "y")
     ax.set_title("Application post to completion", loc="left")
     ax.set(xlim=(-0.5, 2.5), ylim=(0, 23), yticks=range(0, 21, 5), ylabel="64-byte READ latency (µs)")
