@@ -33,7 +33,10 @@ include raw samples, commands, binary hashes and restoration records.
 [Vector PDF](spark-read-write-completion-latency.pdf) ·
 [PNG](spark-read-write-completion-latency.png)
 
-## Regenerate the chart
+The READ-only figure uses slide 130's chart layout and scale.
+[Vector PDF](spark-read-latency-slide.pdf) · [PNG](spark-read-latency-slide.png)
+
+## Regenerate the charts
 
 From the repository root, use Python with Matplotlib installed.
 

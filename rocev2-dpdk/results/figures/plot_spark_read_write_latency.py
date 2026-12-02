@@ -5,10 +5,40 @@ import csv
 import json
 from pathlib import Path
 import re
+from statistics import median
 
 from plot_memif_read_write import compare
-from plot_results import DOUBLE_COLUMN, PAPER_STYLE, plt, save
+from plot_results import COLUMN, DOUBLE_COLUMN, FILLED, HARDWARE_FILL, PAPER_STYLE, plt, save, style_axes
 from plot_write_latency import native_summary
+
+
+def plot_slide_read_latency(rows, output):
+    series = (
+        ("sg", "roce_dpdk0 (scatter/gather)", FILLED),
+        ("copy", "roce_dpdk0 (copy)", {**FILLED, "facecolor": "#c2d4e0", "hatch": "////"}),
+        ("inline", "scatter/gather + inline (both ends)", {**FILLED, "facecolor": "#378c7e"}),
+        ("native", "Hardware RoCEv2", HARDWARE_FILL),
+    )
+    fig, ax = plt.subplots(figsize=(COLUMN, 2.56))
+    fig.subplots_adjust(left=0.14, right=0.99, bottom=0.25, top=0.90)
+    for offset, (mode, label, fill) in zip((-0.345, -0.115, 0.115, 0.345), series, strict=True):
+        trials = [row for row in rows if row["mode"] == mode and row["operation"] == "read"]
+        values = [median(row[key] for row in trials) for key in ("median_us", "p95_us", "p99_us")]
+        bars = ax.bar([index + offset for index in range(3)], values, width=0.19, linewidth=0.6,
+                      label=label, **fill)
+        labels = ax.bar_label(bars, fmt="%.2f", padding=2, fontsize=6)
+        if mode == "inline":
+            labels[0].set_bbox(dict(boxstyle="square,pad=0.12", facecolor="white",
+                                    edgecolor="#137333", linewidth=0.8))
+    style_axes(ax, "y")
+    ax.set_title("Application post to completion", loc="left")
+    ax.set(xlim=(-0.5, 2.5), ylim=(0, 23), yticks=range(0, 21, 5), ylabel="64-byte READ latency (µs)")
+    ax.set_xticks(range(3), ["Median", "p95", "p99"])
+    ax.legend(loc="upper center", bbox_to_anchor=(0.46, -0.17), ncols=2, frameon=False,
+              handlelength=1.15, handletextpad=0.4, columnspacing=0.88, borderaxespad=0, fontsize=7.3)
+    save(fig, "spark-read-latency-slide", output,
+         provenance="64-byte READs over the Spark-04 to Spark-01 100 Gb/s link. "
+                    "Each bar is the median of five per-trial statistics.")
 
 
 def read_json(path):
@@ -81,6 +111,7 @@ def generate(software, native, output):
         save(fig, "spark-read-write-completion-latency", output,
              provenance="Spark-04 requests to Spark-01. Medians of five verified trials per series. "
                         "Each trial uses 100 warm-ups and 1,000 timed samples.")
+        plot_slide_read_latency(rows, output)
     with (output / "spark-read-write-latency.csv").open("w", newline="") as stream:
         writer = csv.DictWriter(stream, fieldnames=("mode", "operation", "trial", "median_us", "p95_us",
                                                    "p99_us", "max_us", "retries"), lineterminator="\n")
