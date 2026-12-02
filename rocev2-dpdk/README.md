@@ -201,7 +201,8 @@ byte size is the size of one staging slot per QP, and `--writes` is the
 number of slots reserved per QP. Both endpoints use the same slot size,
 slot count, QP count, and worker count. The requester accepts
 variable-length WRITEs within the registered staging ranges and can
-reuse each slot.
+reuse each slot. An open session can stay idle between WRITEs. A queue
+pair with an outstanding WRITE times out after 30 seconds without progress.
 The NCCL adapters both use `--mr-socket` to register their host buffers and
 reserve the slots for message metadata. Each adapter issues a metadata WRITE
 followed by payload WRITEs from the registered send range to the advertised

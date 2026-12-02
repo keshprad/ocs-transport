@@ -39,6 +39,8 @@ enum {
     MBUF_CACHE_SIZE = 256,
 };
 
+static const uint64_t write_timeout_ns = (uint64_t)ROCE_LAB_TIMEOUT * NS_PER_SEC;
+
 _Static_assert((int)ROCE_CM_RX_BURST <= (int)RX_BURST, "the data burst can hold prefetched CM packets");
 _Static_assert(ROCE_LAB_MAX_QPS <= 32, "the completion mask must hold all worker QPs");
 
@@ -146,6 +148,11 @@ struct poll_usage {
     bool has_faults;
 };
 
+struct write_watchdog {
+    uint64_t progress;
+    uint64_t deadline;
+};
+
 struct write_worker {
     struct write_run *run;
     uint16_t queue;
@@ -157,6 +164,8 @@ struct write_worker {
     uint32_t doorbell_cursor;
     uint64_t doorbell_generation;
     uint64_t next_doorbell_recovery;
+    uint64_t next_session_check;
+    struct write_watchdog watchdogs[ROCE_LAB_MAX_QPS];
     uint32_t fully_posted;
     uint32_t pending_completions;
     uint32_t posted[ROCE_LAB_MAX_QPS];
@@ -949,6 +958,38 @@ static bool all_native_writes_retired(const struct write_worker *worker)
     return true;
 }
 
+static bool session_stalled(struct write_worker *worker, uint64_t now)
+{
+    if (now < worker->next_session_check)
+        return false;
+    worker->next_session_check = now + CONTROL_POLL_NS;
+    for (uint32_t i = 0; i < worker->qps; ++i) {
+        struct write_watchdog *watchdog = &worker->watchdogs[i];
+        bool pending;
+        uint64_t progress;
+        if (worker->run->sender) {
+            const struct roce_native_sq *sq = &worker->run->native->qps[worker->first_qp + i];
+            uint32_t posted = atomic_load_explicit(&sq->posted, memory_order_acquire);
+            pending = roce_native_posted_count(posted) != worker->completions[i];
+            progress = (uint64_t)worker->states[i].requester.acked + worker->completions[i];
+        } else {
+            const struct roce_responder *responder = &worker->states[i].responder;
+            pending = responder->remaining != 0;
+            progress = responder->accepted;
+        }
+        if (!pending)
+            watchdog->deadline = 0;
+        else if (!watchdog->deadline || progress != watchdog->progress)
+            watchdog->deadline = now + write_timeout_ns;
+        else if (now >= watchdog->deadline) {
+            fprintf(stderr, "QP %06x outstanding WRITE timed out\n", worker->base_qpn + i);
+            return true;
+        }
+        watchdog->progress = progress;
+    }
+    return false;
+}
+
 static bool poll_worker(struct write_worker *worker, uint64_t now)
 {
     struct write_run *run = worker->run;
@@ -960,6 +1001,8 @@ static bool poll_worker(struct write_worker *worker, uint64_t now)
     }
     bool received = receive_packets(worker, now);
     if (!publish_completions(worker))
+        return false;
+    if (run->options->app_session && !run->options->session_bulk && session_stalled(worker, now))
         return false;
     if ((!run->options->app_session || run->options->session_bulk) && received && worker->completed == worker->qps &&
         !worker->finished && all_native_writes_retired(worker)) {
@@ -1058,18 +1101,19 @@ static bool wait_for_completion(int fd, struct write_worker *main_worker, uint64
 {
     const struct write_run *run = main_worker->run;
     bool session = run->options->app_session;
+    bool bulk = run->options->session_bulk;
     bool closing = false;
     uint32_t final_heads[ROCE_LAB_MAX_QPS] = {0};
     uint64_t last_progress = 0;
     uint64_t control_poll = started;
-    uint64_t deadline = started + (uint64_t)ROCE_LAB_TIMEOUT * NS_PER_SEC;
+    uint64_t deadline = session && !bulk ? UINT64_MAX : started + write_timeout_ns;
     for (uint64_t now = started; now < deadline; now = roce_now_ns()) {
         if (!poll_worker(main_worker, now) ||
             atomic_load_explicit(&run->failed, memory_order_relaxed))
             return false;
         if (now >= control_poll) {
             control_poll = now + CONTROL_POLL_NS;
-            if (session) {
+            if (bulk) {
                 uint64_t progress = 0;
                 for (uint32_t i = 0; i < run->options->qps; ++i)
                     progress += run->sender ?
@@ -1077,12 +1121,16 @@ static bool wait_for_completion(int fd, struct write_worker *main_worker, uint64
                         atomic_load_explicit(&run->rx_progress->qps[i].completed, memory_order_relaxed);
                 if (progress != last_progress) {
                     last_progress = progress;
-                    deadline = now + (uint64_t)ROCE_LAB_TIMEOUT * NS_PER_SEC;
+                    deadline = now + write_timeout_ns;
                 }
             }
             if (run->application_socket >= 0) {
-                struct pollfd peer = { .fd = run->application_socket };
-                if (poll(&peer, 1, 0) > 0 && peer.revents & (POLLERR | POLLHUP | POLLNVAL))
+                struct pollfd peers[] = {
+                    { .fd = run->application_socket },
+                    { .fd = session && !bulk && run->sender ? fd : -1, .events = POLLRDHUP },
+                };
+                if (poll(peers, 2, 0) > 0 &&
+                    (peers[0].revents | peers[1].revents) & (POLLERR | POLLHUP | POLLNVAL | POLLRDHUP))
                     return false;
             }
             if (session && run->sender && !closing) {

@@ -3,6 +3,7 @@
 
 import argparse
 from contextlib import ExitStack
+import fcntl
 import os
 from pathlib import Path
 import re
@@ -45,6 +46,46 @@ def expect_success(child, *markers):
     assert child.returncode == 0 and all(marker in stdout for marker in markers), stdout + stderr
     print(stdout.strip())
     return stdout
+
+
+def check_idle_session(cpus):
+    with tempfile.TemporaryDirectory(prefix="roce-idle-") as directory, ExitStack() as stack:
+        directory = Path(directory)
+        with socket.socket() as unused:
+            unused.bind(("127.0.0.1", 0))
+            port = unused.getsockname()[1]
+
+        def attach(role, cpu, ip):
+            path = directory / f"{role}.sock"
+            worker = process(stack, command(cpu, directory, role, 64, port, ip, 1024) +
+                             ["--writes", "1", "--app-session", "--app-socket", str(path)])
+            expect_ready(worker, "application listener ready")
+            app = stack.enter_context(socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET))
+            app.settimeout(5)
+            app.connect(str(path))
+            assert app.recv(128), "expected workload description"
+            with os.fdopen(os.memfd_create("idle-slot", os.MFD_ALLOW_SEALING), "rb+") as slot:
+                slot.truncate(os.sysconf("SC_PAGE_SIZE"))
+                fcntl.fcntl(slot, fcntl.F_ADD_SEALS, fcntl.F_SEAL_SHRINK | fcntl.F_SEAL_GROW | fcntl.F_SEAL_SEAL)
+                socket.send_fds(app, [b"\x01"], [slot.fileno()])
+            if role == "tx":
+                assert app.recv(1) == b"E", "sender setup failed"
+            # No work is posted. Discard the attached queue fd with recv().
+            assert app.recv(1) == (b"\x03" if role == "rx" else b"\x04"), "expected worker queue"
+            return worker, app
+
+        rx, rx_app = attach("rx", cpus[0], "192.0.2.2")
+        expect_ready(rx, "control listener ready")
+        tx, tx_app = attach("tx", cpus[1], "192.0.2.1")
+        # Stay connected beyond the worker's 30-second progress deadline.
+        readable, _, _ = select.select([rx_app, tx_app], [], [], 31)
+        assert not readable, "worker closed or sent a control message while the session was idle"
+        tx_app.sendall(b"D")
+        assert rx_app.recv(1) == b"D"
+        rx_app.sendall(b"V")
+        assert rx_app.recv(1) == b"C" and tx_app.recv(1) == b"C"
+        expect_success(tx, "WRITE session sent: 0 bytes, 0 WRITEs")
+        expect_success(rx, "WRITE session received: 0 bytes, 0 WRITEs")
 
 
 def check(cpus, size, writes, qps, workers, device, *, scatter_gather=False, cm=False,
@@ -167,6 +208,8 @@ def main():
             check(cpus, 8195, 3, 4, 2, None, provider=args.verbs_provider, post_batch=3,
                   native_queues=True, multiple_targets=True)
         return
+    if not args.kernel_mr:
+        check_idle_session(cpus)
     check(cpus, 8195, 1, 1, 1, args.kernel_mr, scatter_gather=True, tx_mode_args=[])
     check(cpus, 8195, 521, 1, 1, args.kernel_mr, scatter_gather=True, post_batch=31, session_bulk=True)
     check(cpus, 8195, 1, 1, 1, args.kernel_mr, tx_mode_args=[], tx_mode_env="copy")
