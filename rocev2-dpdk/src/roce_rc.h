@@ -40,6 +40,7 @@ struct roce_requester {
     uint32_t acked;
     uint32_t next;
     uint32_t sent;
+    uint32_t read_start; /* Index of the last READ request, including a suffix retry. */
     uint64_t last_progress;
     unsigned int retries;
     unsigned int retries_left;
@@ -68,6 +69,22 @@ struct roce_responder {
     bool failed;
 };
 
+struct roce_read_responder {
+    struct roce_qp qp;
+    struct roce_region region;
+    const uint8_t *buffer;
+    uint32_t expected;
+    uint32_t msn;
+    uint32_t first_psn;
+    uint32_t length;
+    uint32_t start;
+    uint32_t cursor;
+    uint64_t address;
+    uint64_t bytes;
+    uint32_t reads;
+    bool pending;
+};
+
 bool roce_valid_pmtu(uint16_t pmtu);
 bool roce_requester_init(struct roce_requester *r, const struct roce_qp *qp,
                          uint32_t psn, struct roce_region remote,
@@ -86,6 +103,17 @@ void roce_requester_sent(struct roce_requester *r, uint32_t count, uint64_t now)
 void roce_requester_feedback(struct roce_requester *r,
                              const struct roce_packet *packet, uint64_t now);
 void roce_requester_poll_timer(struct roce_requester *r, uint64_t now, uint64_t timeout);
+void roce_requester_read_packet(const struct roce_requester *r, uint32_t first, uint64_t address,
+                                uint32_t rkey, uint32_t length, struct roce_packet *packet);
+void roce_requester_read_sent(struct roce_requester *r, uint32_t end, uint64_t now);
+void roce_requester_read_response(struct roce_requester *r, uint32_t first, uint32_t length,
+                                  uint8_t *destination, const struct roce_packet *packet,
+                                  uint64_t now);
+/* Returns true when a NAK must be sent. Valid requests queue a response burst. */
+bool roce_read_responder_receive(struct roce_read_responder *r, const struct roce_packet *request,
+                                 struct roce_packet *nak);
+bool roce_read_responder_packet(const struct roce_read_responder *r, uint32_t cursor,
+                                struct roce_packet *packet);
 bool roce_responder_can_establish(struct roce_responder *r, const struct roce_packet *packet);
 /* Release a partially placed WRITE when stopping the QP. */
 void roce_responder_release_target(struct roce_responder *r);

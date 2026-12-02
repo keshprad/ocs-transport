@@ -110,7 +110,7 @@ static bool allocate_write_resources(struct write_resources *resources, struct i
     resources->buffer = malloc((size_t)bytes);
     if (!resources->buffer)
         return false;
-    roce_lab_fill(resources->buffer, (size_t)bytes, options->sender);
+    roce_lab_fill(resources->buffer, (size_t)bytes, options->sender != options->read);
     if (options->sender && options->completion_latency) {
         resources->latency_ns = calloc(options->writes, sizeof(*resources->latency_ns));
         if (!resources->latency_ns)
@@ -121,7 +121,8 @@ static bool allocate_write_resources(struct write_resources *resources, struct i
     if (!resources->pd || !resources->cq)
         return false;
     resources->mr = ibv_reg_mr(resources->pd, resources->buffer, (size_t)bytes,
-                                IBV_ACCESS_LOCAL_WRITE | IBV_ACCESS_REMOTE_WRITE);
+                                IBV_ACCESS_LOCAL_WRITE |
+                                (options->read ? IBV_ACCESS_REMOTE_READ : IBV_ACCESS_REMOTE_WRITE));
     if (!resources->mr)
         return false;
     struct ibv_qp_init_attr init = {
@@ -171,11 +172,11 @@ static bool modify_qp(struct ibv_qp *qp, struct ibv_qp_attr *attr, int mask)
 }
 
 static bool connect_qp(struct ibv_qp *qp, uint8_t port, uint8_t gid_index,
-                       const struct roce_lab_offer *local, const struct roce_lab_offer *peer)
+                       const struct roce_lab_offer *local, const struct roce_lab_offer *peer, bool read)
 {
     struct ibv_qp_attr attr = {
         .qp_state = IBV_QPS_INIT, .port_num = port, .pkey_index = 0,
-        .qp_access_flags = IBV_ACCESS_REMOTE_WRITE,
+        .qp_access_flags = read ? IBV_ACCESS_REMOTE_READ : IBV_ACCESS_REMOTE_WRITE,
     };
     if (!modify_qp(qp, &attr, IBV_QP_STATE | IBV_QP_PKEY_INDEX | IBV_QP_PORT | IBV_QP_ACCESS_FLAGS))
         return false;
@@ -184,6 +185,7 @@ static bool connect_qp(struct ibv_qp *qp, uint8_t port, uint8_t gid_index,
     attr = (struct ibv_qp_attr) {
         .qp_state = IBV_QPS_RTR, .path_mtu = verbs_mtu(pmtu), .dest_qp_num = peer->qpn,
         .rq_psn = peer->psn, .min_rnr_timer = 12,
+        .max_dest_rd_atomic = read,
         .ah_attr = {
             .port_num = port, .is_global = 1,
             .grh = { .dgid = ipv4_gid(peer->data.ipv4), .sgid_index = gid_index, .hop_limit = 64 },
@@ -196,19 +198,21 @@ static bool connect_qp(struct ibv_qp *qp, uint8_t port, uint8_t gid_index,
     attr = (struct ibv_qp_attr) {
         .qp_state = IBV_QPS_RTS, .sq_psn = local->psn,
         .timeout = 14, .retry_cnt = ROCE_LAB_RETRIES, .rnr_retry = 0,
+        .max_rd_atomic = read,
     };
     return modify_qp(qp, &attr, IBV_QP_STATE | IBV_QP_SQ_PSN | IBV_QP_TIMEOUT |
                                IBV_QP_RETRY_CNT | IBV_QP_RNR_RETRY | IBV_QP_MAX_QP_RD_ATOMIC);
 }
 
 static bool write_and_wait(struct ibv_qp *qp, struct ibv_cq *cq, const struct ibv_mr *mr,
-                           size_t offset, const struct roce_region *peer, uint64_t *latency_ns)
+                           size_t offset, const struct roce_region *peer, uint64_t *latency_ns, bool read)
 {
     struct ibv_sge sge = {
         .addr = (uintptr_t)mr->addr + offset, .length = peer->size, .lkey = mr->lkey,
     };
     struct ibv_send_wr wr = {
-        .sg_list = &sge, .num_sge = 1, .opcode = IBV_WR_RDMA_WRITE, .send_flags = IBV_SEND_SIGNALED,
+        .sg_list = &sge, .num_sge = 1, .opcode = read ? IBV_WR_RDMA_READ : IBV_WR_RDMA_WRITE,
+        .send_flags = IBV_SEND_SIGNALED,
         .wr.rdma = { .remote_addr = peer->address, .rkey = peer->rkey },
     };
     struct ibv_send_wr *bad;
@@ -226,25 +230,27 @@ static bool write_and_wait(struct ibv_qp *qp, struct ibv_cq *cq, const struct ib
         if (count < 0)
             break;
         if (count > 0) {
-            if (wc.status == IBV_WC_SUCCESS && wc.opcode == IBV_WC_RDMA_WRITE) {
+            if (wc.status == IBV_WC_SUCCESS && wc.opcode == (read ? IBV_WC_RDMA_READ : IBV_WC_RDMA_WRITE)) {
                 if (latency_ns)
                     *latency_ns = roce_now_ns() - start;
                 return true;
             }
-            fprintf(stderr, "WRITE completion: %s (vendor error %#x)\n",
-                    ibv_wc_status_str(wc.status), wc.vendor_err);
+            fprintf(stderr, "%s completion: %s (vendor error %#x)\n",
+                    read ? "READ" : "WRITE", ibv_wc_status_str(wc.status), wc.vendor_err);
             return false;
         }
         if (!latency_ns)
             nanosleep(&interval, NULL);
     } while (roce_now_ns() < deadline);
-    fprintf(stderr, "WRITE completion missing\n");
+    fprintf(stderr, "%s completion missing\n", read ? "READ" : "WRITE");
     return false;
 }
 
 static bool verify_write(int fd, const struct roce_lab_options *options,
                          const struct write_resources *resources, const struct roce_lab_offer *peer)
 {
+    size_t bytes = (size_t)options->size * options->writes;
+    const char *operation = options->read ? "READ" : "WRITE";
     if (options->sender) {
         for (uint32_t ordinal = 0; ordinal < options->writes; ++ordinal) {
             uint64_t offset = (uint64_t)ordinal * options->size;
@@ -255,23 +261,24 @@ static bool verify_write(int fd, const struct roce_lab_options *options,
                 target.address = peer->auxiliary.address + roce_lab_aux_offset(0, ordinal, options->writes, options->size);
             }
             uint64_t *sample = resources->latency_ns ? &resources->latency_ns[ordinal] : NULL;
-            if (!write_and_wait(resources->qp, resources->cq, resources->mr, (size_t)offset, &target, sample))
+            if (!write_and_wait(resources->qp, resources->cq, resources->mr, (size_t)offset,
+                                &target, sample, options->read))
                 return false;
         }
-        if (!roce_lab_send(fd, 'D') || roce_lab_receive(fd, 'V', false) != 1)
+        if ((options->read && !roce_lab_verify(resources->buffer, bytes)) ||
+            !roce_lab_send(fd, 'D') || roce_lab_receive(fd, 'V', false) != 1)
             return false;
         if (resources->latency_ns)
             for (uint32_t i = 0; i < options->writes; ++i)
-                printf("WRITE_LATENCY sequence=%u bytes=%u elapsed_ns=%" PRIu64 "\n",
-                       i + 1, options->size, resources->latency_ns[i]);
-        printf("WRITE complete: %" PRIu64 " bytes, native verbs completion, peer verified\n",
-               (uint64_t)options->size * options->writes);
+                printf("%s_LATENCY sequence=%u bytes=%u elapsed_ns=%" PRIu64 "\n",
+                       operation, i + 1, options->size, resources->latency_ns[i]);
+        printf("%s complete: %zu bytes, native verbs completion, %s verified\n",
+               operation, bytes, options->read ? "local" : "peer");
     } else {
-        size_t bytes = (size_t)options->size * options->writes;
         if (roce_lab_receive(fd, 'D', false) != 1 || !roce_lab_verify(resources->buffer, bytes) ||
             !roce_lab_send(fd, 'V'))
             return false;
-        printf("WRITE verified: %zu bytes in native registered memory\n", bytes);
+        printf("%s verified: %zu bytes in native registered memory\n", operation, bytes);
     }
     return true;
 }
@@ -517,7 +524,9 @@ int main(int argc, char **argv)
         !roce_parse_uint(argv[9], UINT8_MAX, &gid_index))
         goto usage;
     for (int i = 10; i < argc; ++i) {
-        if (!strcmp(argv[i], "--cm-peer") && !cm_peer.s_addr && i + 1 < argc) {
+        if (!strcmp(argv[i], "--read") && !options.read) {
+            options.read = true;
+        } else if (!strcmp(argv[i], "--cm-peer") && !cm_peer.s_addr && i + 1 < argc) {
             if (inet_pton(AF_INET, argv[++i], &cm_peer) != 1 || !cm_peer.s_addr ||
                 ntohl(cm_peer.s_addr) == options.data_ip)
                 goto usage;
@@ -535,6 +544,8 @@ int main(int argc, char **argv)
             goto usage;
         }
     }
+    if (options.read && (cm_peer.s_addr || options.multi_mr_targets))
+        goto usage;
     if (cm_peer.s_addr)
         return run_cm(&options, argv[7], (uint8_t)port, (uint8_t)gid_index, ntohl(cm_peer.s_addr));
 
@@ -566,7 +577,7 @@ int main(int argc, char **argv)
         goto cleanup_resources;
     }
     if (!roce_lab_exchange(fd, &options, &local, &peer) ||
-        !connect_qp(resources.qp, (uint8_t)port, (uint8_t)gid_index, &local, &peer) || !roce_lab_ready(fd)) {
+        !connect_qp(resources.qp, (uint8_t)port, (uint8_t)gid_index, &local, &peer, options.read) || !roce_lab_ready(fd)) {
         fprintf(stderr, "control setup failed\n");
     } else if (verify_write(fd, &options, &resources, &peer)) {
         result = 0;
@@ -580,6 +591,7 @@ cleanup_device:
 
 usage:
     fprintf(stderr, "usage: roce_verbs_write tx|rx BYTES CONTROL_IP TCP_PORT DATA_IP PMTU "
-                    "RDMA_DEVICE PORT GID_INDEX [--cm-peer IPV4] [--multi-mr-targets WRITES | --completion-latency WRITES]\n");
+                    "RDMA_DEVICE PORT GID_INDEX [--read | --cm-peer IPV4]"
+                    " [--multi-mr-targets WRITES | --completion-latency COUNT]\n");
     return 1;
 }

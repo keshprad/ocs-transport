@@ -37,6 +37,33 @@ For NCCL allreduce, use the `roce_dpdk0` verbs plugin and set
 `NCCL_BUFFSIZE=16777216` (16 MiB). The standalone ring bandwidth benchmark
 uses DPDK directly. [Recorded NCCL configuration](../allreduce/results/2026-12-01/slice-tuning/buffer-16MiB/config.json)
 
+## RDMA READ
+
+Use `--read` on both workers for an RC READ workload. The `tx` role posts
+READs and verifies the returned bytes. The `rx` role serves requests from
+its source buffer. Set the count with `--reads N` or with `--read --writes N`.
+The worker supports multiple QPs with one outstanding READ per QP. A large
+READ reserves one PSN per response packet. The requester retries from the
+first missing response PSN and completes after placing the final payload.
+
+READ uses TCP peer setup and one local SGE per work request. It works with
+standalone buffers, the memfd application, and the `roce_dpdk0` requester
+queues. A verbs requester uses a local-write MR. A verbs responder uses a
+remote-read MR. Set `--tx-mode scatter-gather` on the READ responder to
+gather its payload from application memory. For the single-QP hardware
+peer, use `roce_verbs_write ... --read` with the same workload. Its
+`--completion-latency N` option both sets the operation count and records
+application post-to-completion samples.
+
+To measure local application latency after building with `make`, run
+
+```sh
+python3 tests/memfd_latency.py memif /tmp/read-latency --read --memfd-app-latency
+```
+
+The [READ and WRITE benchmark report](results/read-write/2026-12-02-memif/README.md)
+has the three local comparison figures, trial data, and Spark preflight.
+
 ## Application-owned buffers
 
 Append `--app-socket PATH` to the `roce_write` arguments on each

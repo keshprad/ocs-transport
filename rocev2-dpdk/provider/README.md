@@ -9,7 +9,7 @@ context can create CQs and one RC QP before connection negotiation. The
 provider retains the QP's PD and CQs at creation and takes its MR
 reference when binding the worker's queue mapping. The lab requester
 enables native posting with `--verbs-queues`.
-The provider supports RC QP setup and query, RDMA WRITE posting, and
+The provider supports RC QP setup and query, RDMA READ and WRITE posting, and
 CQ polling. The supplied PD must own the source
 MR for the lane. The QP retains both that MR and its CQs until destroy.
 With a matching worker, a native WRITE can use any source offset within
@@ -18,6 +18,12 @@ QP's slice. The worker snapshots the validated addresses when admitting
 each WR and reuses them for retransmission. Individual WRITEs can have
 different nonzero lengths. The lab still negotiates a WRITE count and a
 total byte budget per QP.
+
+On a worker configured for READ, requester QPs use `max_rd_atomic = 1`.
+The send queue accepts `IBV_WR_RDMA_READ` with one SGE in its bound,
+local-write MR and reports `IBV_WC_RDMA_READ` on completion. A remote-read
+registration grants the worker permission to serve that buffer on a READ
+responder. The worker uses separate READ and WRITE QPs.
 
 Use `--two-sge-writes` on the lab requester to bind a version 3 queue
 descriptor and request `max_send_sge=2`. The QP then accepts one or two

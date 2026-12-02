@@ -213,7 +213,8 @@ def main():
     if not args.kernel_mr:
         check_idle_session(cpus)
         with tempfile.TemporaryDirectory(prefix="roce-latency-") as directory:
-            for name, options in (("worker", []), ("application", ["--memfd-app-latency"])):
+            for name, options in (("worker", []), ("application", ["--memfd-app-latency"]),
+                                  ("read", ["--read", "--memfd-app-latency"])):
                 subprocess.run([sys.executable, Path(__file__).with_name("memfd_latency.py"),
                                 "memif", Path(directory) / name, "--size", "1027",
                                 "--warmup", "1", "--samples", "5", *options], check=True)

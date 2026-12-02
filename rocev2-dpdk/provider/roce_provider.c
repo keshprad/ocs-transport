@@ -116,9 +116,11 @@ static struct roce_verbs_mr *queue_mr(const struct roce_verbs_pd *pd,
         return NULL;
     uint64_t bytes = native_queue_bytes(config);
     bool receive_only = config->flags & ROCE_NATIVE_QUEUE_RECEIVE_ONLY;
+    unsigned int access = receive_only ? IBV_ACCESS_REMOTE_WRITE :
+        (config->flags & ROCE_NATIVE_QUEUE_READ ? IBV_ACCESS_LOCAL_WRITE : 0);
     for (struct roce_verbs_mr *mr = pd->regions; mr; mr = mr->next)
         if (mr->live && mr->verbs.ibv_mr.lkey == config->local_lkey &&
-            (!receive_only || (mr->verbs.access & IBV_ACCESS_REMOTE_WRITE)) &&
+            (mr->verbs.access & access) == access &&
             config->local_address >= mr->iova && bytes <= mr->length &&
             config->local_address - mr->iova <= mr->length - bytes)
             return mr;
@@ -244,6 +246,10 @@ static int query_device(struct ibv_context *context, const struct ibv_query_devi
         attributes->orig_attr.max_cqe = attributes->orig_attr.max_qp * ROCE_NATIVE_QUEUE_DEPTH;
         attributes->orig_attr.max_sge = provider->work ? roce_native_send_sges(provider->config.version) :
                                         ROCE_NATIVE_MAX_SEND_SGES;
+        if (provider->work && (provider->config.flags & ROCE_NATIVE_QUEUE_READ)) {
+            attributes->orig_attr.max_qp_init_rd_atom = 1;
+            attributes->orig_attr.max_sge_rd = 1;
+        }
     }
     pthread_mutex_unlock(&context->mutex);
     return 0;
@@ -308,7 +314,7 @@ static int dealloc_pd(struct ibv_pd *ibv)
 static int mr_registration(void *address, size_t length, uint64_t iova, int access,
                            struct roce_mr_register *pin, struct roce_mr_request *request)
 {
-    if (access & ~(IBV_ACCESS_LOCAL_WRITE | IBV_ACCESS_REMOTE_WRITE))
+    if (access & ~(IBV_ACCESS_LOCAL_WRITE | IBV_ACCESS_REMOTE_WRITE | IBV_ACCESS_REMOTE_READ))
         return EOPNOTSUPP;
     if ((access & IBV_ACCESS_REMOTE_WRITE) && !(access & IBV_ACCESS_LOCAL_WRITE))
         return EINVAL;
@@ -337,7 +343,8 @@ static int mr_registration(void *address, size_t length, uint64_t iova, int acce
     *request = (struct roce_mr_request) {
         .version = ROCE_MR_IPC_VERSION,
         .access = ((access & IBV_ACCESS_LOCAL_WRITE) ? ROCE_MR_IPC_WRITE : 0) |
-                  ((access & IBV_ACCESS_REMOTE_WRITE) ? ROCE_MR_IPC_REMOTE_WRITE : 0),
+                  ((access & IBV_ACCESS_REMOTE_WRITE) ? ROCE_MR_IPC_REMOTE_WRITE : 0) |
+                  ((access & IBV_ACCESS_REMOTE_READ) ? ROCE_MR_IPC_REMOTE_READ : 0),
         .iova = iova,
         .offset = offset,
         .length = length,
@@ -824,7 +831,8 @@ static int change_qp_state(struct roce_verbs_qp *qp, const struct ibv_qp_attr *a
     case IBV_QPS_RTS:
         if (!qp->region)
             return EAGAIN;
-        if (current->qp_state != IBV_QPS_RTR || mask != QP_RTS_MASK || attr->max_rd_atomic ||
+        if (current->qp_state != IBV_QPS_RTR || mask != QP_RTS_MASK ||
+            attr->max_rd_atomic != !!(config->flags & ROCE_NATIVE_QUEUE_READ) ||
             attr->sq_psn != roce_native_psn(config->local_psn, qp->index) ||
             attr->timeout > 31 || attr->retry_cnt > 7 || attr->rnr_retry > 7)
             return EINVAL;
@@ -832,6 +840,7 @@ static int change_qp_state(struct roce_verbs_qp *qp, const struct ibv_qp_attr *a
         current->timeout = attr->timeout;
         current->retry_cnt = attr->retry_cnt;
         current->rnr_retry = attr->rnr_retry;
+        current->max_rd_atomic = attr->max_rd_atomic;
         break;
     case IBV_QPS_ERR: {
         if (mask != IBV_QP_STATE)
@@ -900,7 +909,8 @@ static int prepare_native_write(struct roce_native_write *entry, struct roce_nat
                                 const struct ibv_send_wr *wr, struct roce_verbs_qp *qp, uint32_t slot)
 {
     const struct roce_native_queue_config *config = &provider_context(qp->verbs.qp.context)->config;
-    if (wr->opcode != IBV_WR_RDMA_WRITE || (wr->send_flags & ~IBV_SEND_SIGNALED))
+    bool read = config->flags & ROCE_NATIVE_QUEUE_READ;
+    if (wr->opcode != (read ? IBV_WR_RDMA_READ : IBV_WR_RDMA_WRITE) || (wr->send_flags & ~IBV_SEND_SIGNALED))
         return EOPNOTSUPP;
     if (wr->num_sge < 1 || (uint32_t)wr->num_sge > qp->init.cap.max_send_sge || !wr->sg_list ||
         (wr->num_sge > 1 && !second))
@@ -1065,7 +1075,8 @@ static int poll_sender(struct roce_verbs_qp *qp, int count, struct ibv_wc *wc)
         return -EIO;
 
     int done = 0;
-    bool multi_mr = provider_context(qp->verbs.qp.context)->config.flags & ROCE_NATIVE_QUEUE_MULTI_MR;
+    uint32_t flags = provider_context(qp->verbs.qp.context)->config.flags;
+    bool multi_mr = flags & ROCE_NATIVE_QUEUE_MULTI_MR;
     while (qp->reaped < retired) {
         uint32_t index = qp->reaped % ROCE_NATIVE_QUEUE_DEPTH;
         bool flushed = qp->reaped >= qp->flush_from;
@@ -1079,7 +1090,8 @@ static int poll_sender(struct roce_verbs_qp *qp, int count, struct ibv_wc *wc)
             continue;
         enum ibv_wc_status status = flushed ? IBV_WC_WR_FLUSH_ERR : completion_status(sq->status[index]);
         wc[done++] = (struct ibv_wc) {
-            .wr_id = sq->entries[index].wr_id, .status = status, .opcode = IBV_WC_RDMA_WRITE,
+            .wr_id = sq->entries[index].wr_id, .status = status,
+            .opcode = flags & ROCE_NATIVE_QUEUE_READ ? IBV_WC_RDMA_READ : IBV_WC_RDMA_WRITE,
             .qp_num = qp->verbs.qp.qp_num, .byte_len = status == IBV_WC_SUCCESS ? sq->entries[index].length : 0,
         };
     }

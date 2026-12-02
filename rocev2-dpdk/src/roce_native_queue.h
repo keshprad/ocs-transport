@@ -15,10 +15,13 @@ enum {
     ROCE_NATIVE_QUEUE_MULTI_MR = 1u << 1,
     ROCE_NATIVE_QUEUE_REMOTE_MRS = 1u << 2,
     ROCE_NATIVE_QUEUE_SESSION = 1u << 3,
+    ROCE_NATIVE_QUEUE_READ = 1u << 4,
 };
 
 static inline bool roce_native_valid_queue_flags(uint32_t version, uint32_t flags)
 {
+    if (flags & ROCE_NATIVE_QUEUE_READ)
+        return version == ROCE_NATIVE_QUEUE_VERSION && flags == ROCE_NATIVE_QUEUE_READ;
     uint32_t requester = ROCE_NATIVE_QUEUE_REMOTE_MRS;
     if (version == ROCE_NATIVE_SGE_QUEUE_VERSION)
         requester |= ROCE_NATIVE_QUEUE_MULTI_MR;

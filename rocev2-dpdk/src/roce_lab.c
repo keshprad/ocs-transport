@@ -213,12 +213,14 @@ bool roce_lab_exchange(int fd, const struct roce_lab_options *options,
     const uint32_t multiple_targets = UINT32_C(0x10000000);
     const uint32_t app_session = UINT32_C(0x08000000);
     const uint32_t session_bulk = UINT32_C(0x04000000);
+    const uint32_t read = UINT32_C(0x02000000);
     uint32_t extension = (options->writes > 1 ? more_writes : 0) |
                          (options->qps > 1 ? more_qps : 0) |
                          (options->workers > 1 ? more_workers : 0) |
                          (options->multi_mr_targets ? multiple_targets : 0) |
                          (options->app_session ? app_session : 0) |
-                         (options->session_bulk ? session_bulk : 0);
+                         (options->session_bulk ? session_bulk : 0) |
+                         (options->read ? read : 0);
     uint32_t values[WORDS] = {
         htonl(MAGIC), htonl(options->size), htonl(local->data.ipv4),
         htonl(local->qpn), htonl(local->psn), htonl(local->pmtu),

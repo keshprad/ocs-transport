@@ -8,6 +8,7 @@ enum { ROCE_LAB_AUXILIARY_SIZE = 16 };
 
 struct roce_lab_options {
     bool sender;
+    bool read;
     uint32_t size;
     uint32_t writes;
     uint32_t qps;

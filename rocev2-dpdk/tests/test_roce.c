@@ -188,7 +188,7 @@ static void test_single_packet_and_access_errors(void)
         else if (i == 2)
             invalid.remote_address = region.address + region.size - 2;
         else
-            invalid.write_length += 1;
+            invalid.reth_length += 1;
         assert(roce_responder_receive(&rx, &invalid, &ack));
         assert(ack.syndrome == (i == 3 ? ROCE_NAK_INVALID : ROCE_NAK_ACCESS));
         assert(rx.failed && rx.expected == 2 && rx.msn == 0);
@@ -331,7 +331,7 @@ static void test_variable_write_packets(void)
             roce_requester_write_packet(&tx, index, segment, source + offset + segment * send_qp.pmtu,
                                         region.address + offset, region.rkey, lengths[wr], &packet);
             assert(packet.opcode == opcodes[index] && packet.psn == ((start + index) & ROCE_PSN_MASK));
-            assert(packet.write_length == lengths[wr] && packet.remote_address == region.address + offset);
+            assert(packet.reth_length == lengths[wr] && packet.remote_address == region.address + offset);
             roce_requester_sent(&tx, 1, 1);
             bool last = segment + 1 == count;
             assert(roce_responder_receive(&rx, &packet, &ack) == last);
@@ -356,7 +356,7 @@ static void test_two_payload_spans(void)
     struct roce_packet packet = {
         .src = send_qp.local, .dst = send_qp.peer, .qpn = send_qp.peer_qpn, .psn = 123,
         .opcode = ROCE_WRITE_ONLY, .pkey = ROCE_PKEY, .udp_source = 0xc321, .ack_requested = true,
-        .remote_address = 0x100000, .rkey = 0x1234, .write_length = sizeof(contiguous),
+        .remote_address = 0x100000, .rkey = 0x1234, .reth_length = sizeof(contiguous),
         .payload = contiguous, .payload_length = sizeof(contiguous),
     };
     uint8_t reference[ROCE_MAX_FRAME], encoded[ROCE_MAX_FRAME];
@@ -452,6 +452,72 @@ static void test_registered_targets(void)
     assert(rx.failed && !fixture.held && fixture.acquired == 3);
 }
 
+static void test_read_suffix_retry(void)
+{
+    uint8_t source[513], destination[sizeof(source)] = {0};
+    for (size_t i = 0; i < sizeof(source); ++i)
+        source[i] = (uint8_t)(i / 3 + 1);
+    uint32_t psn = ROCE_PSN_MASK;
+    struct roce_region region = { .address = UINT64_C(0x123400000000), .rkey = 17, .size = sizeof(source) };
+    struct roce_requester tx;
+    assert(roce_requester_init(&tx, &send_qp, psn, region, 2, 1));
+    tx.total = 3;
+    struct roce_read_responder rx = {
+        .qp = responder(destination, region, psn).qp,
+        .buffer = source, .region = region, .expected = psn,
+    };
+    struct roce_packet request, response;
+    roce_requester_read_packet(&tx, 0, region.address, region.rkey, sizeof(source), &request);
+    assert(request.opcode == ROCE_READ_REQUEST && request.psn == psn && !request.payload_length);
+    struct roce_packet invalid = request;
+    ++invalid.rkey;
+    assert(roce_read_responder_receive(&rx, &invalid, &response) && response.syndrome == ROCE_NAK_ACCESS);
+    invalid = request;
+    ++invalid.remote_address;
+    assert(roce_read_responder_receive(&rx, &invalid, &response) && response.syndrome == ROCE_NAK_ACCESS);
+    assert(!rx.pending && !rx.reads);
+    roce_requester_read_sent(&tx, tx.total, 1);
+    assert(!roce_read_responder_receive(&rx, &request, &response));
+    assert(rx.pending && rx.expected == 2 && rx.reads == 1 && rx.bytes == sizeof(source));
+    assert(roce_read_responder_packet(&rx, 0, &response) && response.opcode == ROCE_READ_FIRST);
+    roce_requester_read_response(&tx, 0, sizeof(source), destination, &response, 2);
+    assert(tx.acked == 1);
+    assert(roce_read_responder_packet(&rx, 512, &response) && response.opcode == ROCE_READ_LAST);
+    roce_requester_read_response(&tx, 0, sizeof(source), destination, &response, 3);
+    assert(tx.acked == 1 && !destination[512]);
+    rx.cursor = rx.length;
+    rx.pending = false;
+
+    roce_requester_poll_timer(&tx, 12, 10);
+    assert(tx.next == 1 && tx.retries == 1);
+    roce_requester_read_packet(&tx, 0, region.address, region.rkey, sizeof(source), &request);
+    assert(request.psn == 0 && request.remote_address == region.address + 256 && request.reth_length == 257);
+    invalid = request;
+    --invalid.remote_address;
+    assert(!roce_read_responder_receive(&rx, &invalid, &response) && !rx.pending);
+    roce_requester_read_sent(&tx, tx.total, 12);
+    assert(!roce_read_responder_receive(&rx, &request, &response) && rx.pending);
+    assert(roce_read_responder_packet(&rx, 256, &response) && response.opcode == ROCE_READ_FIRST);
+    roce_requester_read_response(&tx, 0, sizeof(source), destination, &response, 13);
+    assert(tx.acked == 2);
+    rx.cursor = rx.length;
+    rx.pending = false;
+
+    roce_requester_poll_timer(&tx, 23, 10);
+    roce_requester_read_packet(&tx, 0, region.address, region.rkey, sizeof(source), &request);
+    assert(request.psn == 1 && request.reth_length == 1);
+    roce_requester_read_sent(&tx, tx.total, 23);
+    assert(!roce_read_responder_receive(&rx, &request, &response) && rx.pending);
+    assert(roce_read_responder_packet(&rx, 512, &response) && response.opcode == ROCE_READ_ONLY);
+    invalid = response;
+    invalid.syndrome = ROCE_NAK_ACCESS;
+    roce_requester_read_response(&tx, 0, sizeof(source), destination, &invalid, 24);
+    assert(tx.acked == 2);
+    roce_requester_read_response(&tx, 0, sizeof(source), destination, &response, 24);
+    assert(tx.acked == tx.total && !tx.failure && tx.retries == 2);
+    assert(rx.reads == 1 && rx.bytes == sizeof(source) && !memcmp(source, destination, sizeof(source)));
+}
+
 int main(void)
 {
     test_empty_requester();
@@ -464,6 +530,7 @@ int main(void)
     test_short_tx_burst();
     test_pipelined_writes();
     test_variable_write_packets();
+    test_read_suffix_retry();
     puts("RoCEv2 RC state tests passed");
     return 0;
 }

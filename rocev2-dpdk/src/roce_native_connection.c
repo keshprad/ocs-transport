@@ -87,7 +87,8 @@ static bool valid_config(const struct roce_native_queue_config *config, bool rec
         config->local_psn > ROCE_PSN_MASK || config->peer_psn > ROCE_PSN_MASK ||
         (!memfd && !config->local_lkey) || !config->local_ipv4 || !config->peer_ipv4)
         return false;
-    if (memfd && (config->version != ROCE_NATIVE_QUEUE_VERSION || (config->flags & ~ROCE_NATIVE_QUEUE_SESSION)))
+    if (memfd && (config->version != ROCE_NATIVE_QUEUE_VERSION ||
+                  (config->flags & ~(ROCE_NATIVE_QUEUE_SESSION | ROCE_NATIVE_QUEUE_READ))))
         return false;
     if (receiver ? config->qps != 1 : !config->remote_rkey)
         return false;
@@ -164,6 +165,7 @@ int roce_native_connect_qp(struct ibv_qp *qp, const struct roce_native_queue_con
     attr = (struct ibv_qp_attr) {
         .qp_state = IBV_QPS_RTS, .sq_psn = roce_native_psn(config->local_psn, index),
         .timeout = 14, .retry_cnt = ROCE_LAB_RETRIES,
+        .max_rd_atomic = !!(config->flags & ROCE_NATIVE_QUEUE_READ),
     };
     return ibv_modify_qp(qp, &attr, IBV_QP_STATE | IBV_QP_TIMEOUT | IBV_QP_RETRY_CNT |
                          IBV_QP_RNR_RETRY | IBV_QP_SQ_PSN | IBV_QP_MAX_QP_RD_ATOMIC);
