@@ -1,0 +1,39 @@
+{
+  "host": "spark-7e64",
+  "cpus": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19
+  ],
+  "pmtu": 1024,
+  "qps": 16,
+  "operations_per_qp": 16,
+  "bytes_per_operation": 1048576,
+  "load_average": [
+    0.44970703125,
+    0.306640625,
+    0.2177734375
+  ],
+  "workers_per_endpoint": 1,
+  "binaries": {
+    "roce_write": "f32b1b86467052e463559aed02ebaff1047a02d82f88310c39c21228a45fed0e",
+    "roce_app_write": "4614fb6f6250361720c6008b91ea58cd7f724891ae4b951735014d392fd31aa0"
+  }
+}
