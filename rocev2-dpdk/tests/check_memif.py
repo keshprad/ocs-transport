@@ -117,6 +117,7 @@ def main():
           ("--report-bw", "--tx-burst", "16", "--send-window", "64"))
     check(8195, 1024, 1024, cpus[0], cpus[1],
           ("--report-bw", "--send-window", "256"), writes=65)
+    check(1027, 1024, 1024, cpus[0], cpus[1], ("--report-bw",), writes=521, qps=2)
     check(3, 1024, 1024, cpus[0], cpus[1], ("--report-bw",), qps=16)
     check(8195, 1024, 1024, cpus[0], cpus[1], ("--queue-window", "7"), writes=3, qps=16)
     check(1048579, 1024, 1024, cpus[0], cpus[1],

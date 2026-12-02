@@ -85,9 +85,9 @@ static bool valid_config(const struct roce_native_queue_config *config, bool rec
         config->local_qpn < 2 || config->local_qpn > ROCE_PSN_MASK - config->qps ||
         config->peer_qpn < 2 || config->peer_qpn > ROCE_PSN_MASK - config->qps ||
         config->local_psn > ROCE_PSN_MASK || config->peer_psn > ROCE_PSN_MASK ||
-        (!!config->local_lkey == memfd) || !config->local_ipv4 || !config->peer_ipv4)
+        (!memfd && !config->local_lkey) || !config->local_ipv4 || !config->peer_ipv4)
         return false;
-    if (memfd && (config->version != ROCE_NATIVE_QUEUE_VERSION || config->flags != ROCE_NATIVE_QUEUE_SESSION))
+    if (memfd && (config->version != ROCE_NATIVE_QUEUE_VERSION || (config->flags & ~ROCE_NATIVE_QUEUE_SESSION)))
         return false;
     if (receiver ? config->qps != 1 : !config->remote_rkey)
         return false;

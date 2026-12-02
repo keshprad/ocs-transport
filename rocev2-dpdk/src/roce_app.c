@@ -15,7 +15,6 @@
 #include <inttypes.h>
 #include <linux/magic.h>
 #include <poll.h>
-#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -32,7 +31,7 @@ enum {
     APP_VERSION = 4,
     APP_MEMFD = 1,
     APP_PINNED = 2,
-    APP_DOORBELL = 3,
+    APP_RX_PROGRESS_FD = 3,
     APP_USE_CM = 1u << 0,
     APP_USE_VERBS_MR = 1u << 1,
     APP_WRITE_DMA_ALIAS = 1u << 2,
@@ -44,6 +43,7 @@ enum {
     APP_MULTI_MR_TARGETS = 1u << 8,
     APP_SESSION = 1u << 9,
     APP_SESSION_BULK = 1u << 10,
+    APP_REGISTERED_MEMFD_QUEUE = 1u << 11,
     APP_CONNECT = 'A',
     APP_LISTEN = 'L',
     APP_ESTABLISHED = 'E',
@@ -201,30 +201,26 @@ static int create_shared_file(const char *name, size_t length)
     return -1;
 }
 
-static struct roce_app_work *offer_work(int socket, const struct roce_lab_options *options)
+static struct roce_app_rx_progress *offer_rx_progress(int socket, const struct roce_lab_options *options)
 {
-    int fd = create_shared_file("roce-work", sizeof(struct roce_app_work));
+    int fd = create_shared_file("roce-rx-progress", sizeof(struct roce_app_rx_progress));
     if (fd < 0)
         return NULL;
-    struct roce_app_work *work = mmap(NULL, sizeof(*work), PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
-    bool valid = work != MAP_FAILED;
-    for (uint32_t i = 0; valid && i < options->workers; ++i)
-        valid = roce_doorbell_init(&work->doorbells[i]);
+    struct roce_app_rx_progress *progress = mmap(NULL, sizeof(*progress), PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+    bool valid = progress != MAP_FAILED;
     for (uint32_t i = 0; valid && i < options->qps; ++i) {
-        atomic_init(&work->qps[i].admitted, 0);
-        atomic_init(&work->qps[i].completed, 0);
-        valid = atomic_is_lock_free(&work->qps[i].admitted) &&
-                atomic_is_lock_free(&work->qps[i].completed);
+        atomic_init(&progress->qps[i].completed, 0);
+        valid = atomic_is_lock_free(&progress->qps[i].completed);
     }
-    if (work != MAP_FAILED && !valid)
+    if (progress != MAP_FAILED && !valid)
         errno = ENOTSUP;
-    bool sent = valid && send_mapping(socket, fd, APP_DOORBELL);
+    bool sent = valid && send_mapping(socket, fd, APP_RX_PROGRESS_FD);
     int error = errno;
     close(fd);
     if (sent)
-        return work;
-    if (work != MAP_FAILED)
-        munmap(work, sizeof(*work));
+        return progress;
+    if (progress != MAP_FAILED)
+        munmap(progress, sizeof(*progress));
     errno = error;
     return NULL;
 }
@@ -328,7 +324,9 @@ bool roce_app_attach(const char *path, const struct roce_lab_options *options,
         .flags = (config->in_band_cm ? APP_USE_CM : 0) | (registrations ? APP_USE_VERBS_MR : 0) |
                  (registrations && config->dma_writable ? APP_WRITE_DMA_ALIAS : 0) |
                  (config->scatter_gather ? APP_SCATTER_GATHER : 0) |
-                 (config->native_queues ? APP_NATIVE_QUEUES : 0) | (config->rdmacm ? APP_RDMACM : 0) |
+                 (options->sender ? APP_NATIVE_QUEUES : 0) | (config->rdmacm ? APP_RDMACM : 0) |
+                 (options->sender && registrations && !config->verbs_queues && !options->app_session
+                    ? APP_REGISTERED_MEMFD_QUEUE : 0) |
                  (config->two_sge_writes ? APP_TWO_SGE_WRITES : 0) |
                  (config->multi_mr_writes ? APP_MULTI_MR_WRITES : 0) |
                  (options->multi_mr_targets ? APP_MULTI_MR_TARGETS : 0) |
@@ -367,10 +365,9 @@ bool roce_app_attach(const char *path, const struct roce_lab_options *options,
             goto disconnect;
         }
     }
-    if ((options->app_session && !options->sender) ||
-        (options->sender && !config->in_band_cm && !config->native_queues)) {
-        attached.work = offer_work(socket, options);
-        if (!attached.work)
+    if (options->app_session && !options->sender) {
+        attached.rx_progress = offer_rx_progress(socket, options);
+        if (!attached.rx_progress)
             goto disconnect;
     }
     *memory = attached;
@@ -385,14 +382,9 @@ disconnect:
     }
 }
 
-bool roce_app_connected(struct roce_app_memory *memory, const struct roce_lab_options *options)
+bool roce_app_connected(const struct roce_app_memory *memory)
 {
-    if (!roce_lab_send(memory->socket, APP_ESTABLISHED))
-        return false;
-    if (!options->sender || memory->native)
-        return true;
-    memory->work = offer_work(memory->socket, options);
-    return memory->work != NULL;
+    return roce_lab_send(memory->socket, APP_ESTABLISHED);
 }
 
 bool roce_app_send_auxiliary(const struct roce_app_memory *memory, const struct roce_lab_options *options,
@@ -412,6 +404,9 @@ bool roce_app_offer_native(struct roce_app_memory *memory, const struct roce_lab
 {
     if (queue_fd)
         *queue_fd = -1;
+    bool attached = memory->socket >= 0;
+    if (!attached)
+        memory->native_version = ROCE_NATIVE_QUEUE_VERSION;
     const struct roce_native_queue_config config = {
         .version = memory->native_version,
         .qps = options->qps, .workers = options->workers, .writes = options->writes,
@@ -428,10 +423,11 @@ bool roce_app_offer_native(struct roce_app_memory *memory, const struct roce_lab
         .local_address = local->region.address, .remote_address = peer->region.address,
     };
     size_t length = roce_native_work_size(config.version);
-    int fd = create_shared_file("roce-native-queues", length);
-    if (fd < 0)
+    int fd = attached ? create_shared_file("roce-native-queues", length) : -1;
+    if (attached && fd < 0)
         return false;
-    struct roce_native_work *work = mmap(NULL, length, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+    int flags = attached ? MAP_SHARED : MAP_PRIVATE | MAP_ANONYMOUS;
+    struct roce_native_work *work = mmap(NULL, length, PROT_READ | PROT_WRITE, flags, fd, 0);
     bool valid = work != MAP_FAILED;
     if (valid)
         work->config = config;
@@ -447,14 +443,16 @@ bool roce_app_offer_native(struct roce_app_memory *memory, const struct roce_lab
     }
     if (work != MAP_FAILED && !valid)
         errno = ENOTSUP;
-    bool sent = valid && (!announce_established || roce_lab_send(memory->socket, APP_ESTABLISHED)) &&
-                ((queue_fd && !options->sender) || send_mapping(memory->socket, fd, ROCE_NATIVE_QUEUE_FD));
+    bool offered = valid;
+    if (offered && attached)
+        offered = (!announce_established || roce_app_connected(memory)) &&
+                  ((queue_fd && !options->sender) || send_mapping(memory->socket, fd, ROCE_NATIVE_QUEUE_FD));
     int error = errno;
-    if (sent && queue_fd)
+    if (offered && queue_fd)
         *queue_fd = fd;
-    else
+    else if (fd >= 0)
         close(fd);
-    if (sent) {
+    if (offered) {
         memory->native = work;
         return true;
     }
@@ -476,6 +474,7 @@ static bool finish_native(struct roce_native_work *work, const struct roce_lab_o
         uint32_t retired = atomic_load_explicit(&sq->retired, memory_order_relaxed);
         if (posted > roce_native_write_limit(&work->config) || retired > posted ||
             posted - retired > ROCE_NATIVE_QUEUE_DEPTH ||
+            (success && acknowledged != posted) ||
             (success && options->app_session && retired != posted) ||
             (success && (!options->app_session || options->session_bulk) && posted != options->writes)) {
             valid = false;
@@ -519,10 +518,6 @@ bool roce_app_complete(struct roce_app_memory *memory, const struct roce_lab_opt
         errno = EPROTO;
         return false;
     }
-    /* The worker has verified every WRITE and released its PMD references. */
-    if (memory->work && !options->app_session)
-        for (uint32_t i = 0; i < options->qps; ++i)
-            atomic_store_explicit(&memory->work->qps[i].completed, options->writes, memory_order_release);
     bool verbs = memory->mr.server != NULL;
     if (verbs) {
         roce_mr_release(&memory->mr);
@@ -539,11 +534,13 @@ bool roce_app_complete(struct roce_app_memory *memory, const struct roce_lab_opt
 
 void roce_app_detach(struct roce_app_memory *memory)
 {
+    if (memory->native) {
+        munmap(memory->native, roce_native_work_size(memory->native_version));
+        memory->native = NULL;
+    }
     if (memory->socket >= 0) {
-        if (memory->work)
-            munmap(memory->work, sizeof(*memory->work));
-        if (memory->native)
-            munmap(memory->native, roce_native_work_size(memory->native_version));
+        if (memory->rx_progress)
+            munmap(memory->rx_progress, sizeof(*memory->rx_progress));
         if (memory->mr.server)
             roce_mr_release(&memory->mr);
         else if (memory->buffer)
@@ -562,7 +559,7 @@ struct roce_app_session {
     uint8_t *buffer;
     struct roce_native_queue_config config;
     struct roce_native_work *send_queue;
-    struct roce_app_work *receive_queue;
+    struct roce_app_rx_progress *receive_queue;
     struct ibv_context *context;
     struct ibv_pd *pd;
     struct ibv_mr *mr;
@@ -640,7 +637,7 @@ static int session_queue(struct roce_app_session *session)
     int error = EPROTO;
     if (!session->sender) {
         size_t size = sizeof(*session->receive_queue);
-        if (kind == APP_DOORBELL && valid_mapping(fd, APP_MEMFD, size, false)) {
+        if (kind == APP_RX_PROGRESS_FD && valid_mapping(fd, APP_MEMFD, size, false)) {
             void *mapped = mmap(NULL, size, PROT_READ, MAP_SHARED, fd, 0);
             if (mapped != MAP_FAILED) {
                 session->receive_queue = mapped;
@@ -1004,132 +1001,6 @@ static int pin_mapping(const char *device, void *buffer, size_t length, bool sen
     return fd;
 }
 
-struct producer {
-    struct roce_doorbell *queue;
-    const _Atomic uint32_t *completed;
-    uint64_t *latency_ns;
-    uint32_t qp;
-    uint32_t writes;
-    uint32_t post_batch;
-    int socket;
-    bool posted;
-};
-
-static bool wait_for_worker(int socket, uint64_t deadline, int timeout_ms)
-{
-    if (roce_now_ns() >= deadline)
-        return false;
-    struct pollfd peer = { .fd = socket, .events = POLLRDHUP };
-    int ready = poll(&peer, 1, timeout_ms);
-    return ready == 0 || (ready < 0 && errno == EINTR);
-}
-
-static void *publish_work(void *opaque)
-{
-    struct producer *producer = opaque;
-    uint64_t deadline = roce_now_ns() + ROCE_LAB_TIMEOUT * UINT64_C(1000000000);
-    for (uint32_t posted = 0; posted < producer->writes;) {
-        uint32_t count = producer->writes - posted;
-        if (count > producer->post_batch)
-            count = producer->post_batch;
-        uint64_t item = (uint64_t)producer->qp << 32 | count;
-        while (!roce_doorbell_publish(producer->queue, item))
-            if (!wait_for_worker(producer->socket, deadline, 1))
-                return NULL;
-        posted += count;
-        while (producer->completed && posted < producer->writes &&
-               atomic_load_explicit(producer->completed, memory_order_acquire) < posted)
-            if (!wait_for_worker(producer->socket, deadline, 1))
-                return NULL;
-    }
-    producer->posted = true;
-    return NULL;
-}
-
-static void *publish_timed_writes(void *opaque)
-{
-    struct producer *producer = opaque;
-    const uint64_t item = (uint64_t)producer->qp << 32 | 1;
-    const uint64_t deadline = roce_now_ns() + ROCE_LAB_TIMEOUT * UINT64_C(1000000000);
-    for (uint32_t write = 1; write <= producer->writes; ++write) {
-        uint64_t start_ns = roce_now_ns();
-        if (!roce_doorbell_publish(producer->queue, item))
-            return NULL;
-        uint32_t empty_polls = 0;
-        /* The latency runner puts the application and worker on separate cores. */
-        while (atomic_load_explicit(producer->completed, memory_order_acquire) < write)
-            if (++empty_polls % 256 == 0 && !wait_for_worker(producer->socket, deadline, 0))
-                return NULL;
-        producer->latency_ns[write - 1] = roce_now_ns() - start_ns;
-    }
-    producer->posted = true;
-    return NULL;
-}
-
-static bool post_writes(int socket, const struct app_workload *workload)
-{
-    const char *latency = secure_getenv("ROCE_DPDK_MEMFD_WRITE_LATENCY");
-    bool measure_latency = latency && !strcmp(latency, "1");
-    if (measure_latency && (workload->post_batch != 1 || workload->qps != 1 ||
-                            (workload->flags & APP_USE_VERBS_MR))) {
-        errno = EINVAL;
-        return false;
-    }
-    uint8_t kind;
-    int fd = receive_mapping(socket, &kind);
-    if (fd < 0)
-        return false;
-    struct roce_app_work *work = MAP_FAILED;
-    if (kind == APP_DOORBELL && valid_mapping(fd, APP_MEMFD, sizeof(*work), false))
-        work = mmap(NULL, sizeof(*work), PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
-    close(fd);
-    if (work == MAP_FAILED)
-        return false;
-    uint64_t *latency_ns = NULL;
-    if (measure_latency) {
-        latency_ns = calloc(workload->writes, sizeof(*latency_ns));
-        if (!latency_ns) {
-            munmap(work, sizeof(*work));
-            errno = ENOMEM;
-            return false;
-        }
-    }
-
-    struct producer producers[ROCE_LAB_MAX_QPS];
-    pthread_t threads[ROCE_LAB_MAX_QPS];
-    uint32_t created = 0;
-    for (; created < workload->qps; ++created) {
-        uint32_t qp = created + 1;
-        uint32_t worker = (qp * workload->workers - 1) / workload->qps;
-        producers[created] = (struct producer) {
-            .queue = &work->doorbells[worker], .qp = qp, .writes = workload->writes,
-            .post_batch = workload->post_batch, .socket = socket, .latency_ns = latency_ns,
-            .completed = !measure_latency && (workload->flags & APP_SCATTER_GATHER)
-                ? NULL : &work->qps[created].completed,
-        };
-        if (pthread_create(&threads[created], NULL, measure_latency ? publish_timed_writes : publish_work,
-                           &producers[created]) != 0)
-            break;
-    }
-    bool posted = created == workload->qps;
-    for (uint32_t i = 0; i < created; ++i) {
-        pthread_join(threads[i], NULL);
-        posted = posted && producers[i].posted;
-    }
-    bool completed = posted && roce_lab_receive(socket, 'C', false) == 1;
-    for (uint32_t i = 0; completed && i < workload->qps; ++i)
-        completed = atomic_load_explicit(&work->qps[i].completed, memory_order_acquire) == workload->writes;
-    munmap(work, sizeof(*work));
-    if (completed && latency_ns)
-        for (uint32_t i = 0; i < workload->writes; ++i)
-            printf("WRITE_LATENCY sequence=%u bytes=%" PRIu64 " elapsed_ns=%" PRIu64 "\n",
-                   i + 1, workload->bytes / workload->writes, latency_ns[i]);
-    free(latency_ns);
-    if (completed)
-        printf("Application observed %u WRITE completions per QP\n", workload->writes);
-    return completed;
-}
-
 struct app_verbs {
     struct ibv_context *context;
     struct ibv_pd *pd;
@@ -1197,9 +1068,10 @@ static bool post_native_writes(const struct app_verbs *verbs, int socket, const 
         return false;
     uint8_t target[ROCE_LAB_AUXILIARY_SIZE];
     bool multiple_targets = workload->flags & APP_MULTI_MR_TARGETS;
+    struct ibv_pd *posting_pd = workload->flags & APP_REGISTERED_MEMFD_QUEUE ? NULL : verbs->pd;
     bool success = kind == ROCE_NATIVE_QUEUE_FD &&
         (!multiple_targets || receive_app_message(socket, target, sizeof(target))) &&
-        roce_app_run_native(verbs->pd, verbs->second_mr, multiple_targets ? target : NULL,
+        roce_app_run_native(posting_pd, verbs->second_mr, multiple_targets ? target : NULL,
                             fd, socket, workload->post_batch,
                             (workload->flags & APP_SCATTER_GATHER) != 0,
                             (workload->flags & APP_SESSION_BULK) != 0,
@@ -1262,7 +1134,7 @@ bool roce_app_write(const char *path, const char *registration_device)
     if (workload.version != APP_VERSION || workload.sender > 1 ||
         (workload.flags & ~(APP_USE_CM | APP_USE_VERBS_MR | APP_WRITE_DMA_ALIAS | APP_SCATTER_GATHER |
                              APP_NATIVE_QUEUES | APP_RDMACM | APP_TWO_SGE_WRITES | APP_MULTI_MR_WRITES |
-                             APP_MULTI_MR_TARGETS | session_flags)) ||
+                             APP_MULTI_MR_TARGETS | APP_REGISTERED_MEMFD_QUEUE | session_flags)) ||
         (workload.flags & session_flags) != (session_bulk ? session_flags : 0) ||
         workload.reserved || !workload.post_batch || workload.post_batch > workload.writes ||
         !workload.qps || workload.qps > ROCE_LAB_MAX_QPS || !workload.workers ||
@@ -1273,6 +1145,8 @@ bool roce_app_write(const char *path, const char *registration_device)
     bool in_band_cm = (workload.flags & APP_USE_CM) != 0;
     bool verbs_mr = (workload.flags & APP_USE_VERBS_MR) != 0;
     bool native_queues = (workload.flags & APP_NATIVE_QUEUES) != 0;
+    bool registered_memfd = (workload.flags & APP_REGISTERED_MEMFD_QUEUE) != 0;
+    bool verbs_queues = native_queues && verbs_mr && !registered_memfd;
     bool rdmacm = (workload.flags & APP_RDMACM) != 0;
     bool two_sge_writes = (workload.flags & APP_TWO_SGE_WRITES) != 0;
     bool multi_mr_writes = (workload.flags & APP_MULTI_MR_WRITES) != 0;
@@ -1283,18 +1157,17 @@ bool roce_app_write(const char *path, const char *registration_device)
     uint64_t write_size = workload.bytes / write_count;
     const char *external_qp = secure_getenv("ROCE_DPDK_CM_EXTERNAL_QP");
     bool owned_qp = rdmacm && (!external_qp || strcmp(external_qp, "1"));
-    if ((verbs_mr && registration_device) ||
-        (session_bulk && (in_band_cm || two_sge_writes || multiple_targets ||
-                          native_queues != (workload.sender != 0))) ||
+    if ((verbs_mr && registration_device) || native_queues != (workload.sender != 0) ||
+        (registered_memfd && (!native_queues || !verbs_mr || session_bulk)) ||
+        (session_bulk && (in_band_cm || two_sge_writes || multiple_targets)) ||
         (multi_mr_writes && !two_sge_writes) ||
         (multiple_targets && (!verbs_mr || workload.writes < 2 || !write_size || write_size > UINT32_MAX ||
-                              workload.bytes % write_count || (workload.sender && !native_queues))) ||
-        (two_sge_writes && (!native_queues || write_size < 2 || write_size > ROCE_NATIVE_MAX_WRITE ||
+                              workload.bytes % write_count || (workload.sender && !verbs_queues))) ||
+        (two_sge_writes && (!verbs_queues || write_size < 2 || write_size > ROCE_NATIVE_MAX_WRITE ||
                             workload.bytes % write_count)) ||
-        (native_queues && ((!verbs_mr && !session_bulk) || !workload.sender ||
-                           workload.post_batch > roce_native_queue_capacity(workload.writes))) ||
+        (native_queues && workload.post_batch > roce_native_queue_capacity(workload.writes)) ||
         (rdmacm && (!in_band_cm || !verbs_mr || workload.qps != 1 ||
-                    (workload.sender && !native_queues)))) {
+                    (workload.sender && !verbs_queues)))) {
         errno = EINVAL;
         goto disconnect;
     }
@@ -1403,8 +1276,8 @@ bool roce_app_write(const char *path, const char *registration_device)
         if (connected && session_bulk && !workload.sender) {
             uint8_t kind;
             int work_fd = receive_mapping(socket, &kind);
-            connected = work_fd >= 0 && kind == APP_DOORBELL &&
-                        valid_mapping(work_fd, APP_MEMFD, sizeof(struct roce_app_work), false);
+            connected = work_fd >= 0 && kind == APP_RX_PROGRESS_FD &&
+                        valid_mapping(work_fd, APP_MEMFD, sizeof(struct roce_app_rx_progress), false);
             if (work_fd >= 0)
                 close(work_fd);
         }
@@ -1415,11 +1288,9 @@ bool roce_app_write(const char *path, const char *registration_device)
         if (connected) {
             if (report_bandwidth)
                 start = app_usage();
-            if (native_queues)
+            if (workload.sender)
                 success = post_native_writes(&verbs, socket, &workload, rdmacm ? &cma : NULL,
                                              rdmacm ? &queue : NULL);
-            else if (workload.sender)
-                success = post_writes(socket, &workload);
             else
                 success = roce_lab_receive(socket, 'D', false) == 1 &&
                           verify_targets(&workload, buffer, secondary, (uint32_t)write_size) &&

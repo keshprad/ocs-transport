@@ -92,29 +92,50 @@ static uint64_t write_id(const struct native_qp *state, uint32_t ordinal)
     return (uint64_t)state->resources.qp->qp_num << 32 | (ordinal + 1);
 }
 
-static int post_memfd_batch(struct native_qp *state, uint32_t first, uint32_t count, uint64_t *start_ns)
+static bool post_memfd_batch(struct roce_native_work *work, uint32_t qp, uint32_t first,
+                             uint32_t end, uint64_t *start_ns)
 {
-    struct roce_native_work *work = state->run->memfd_work;
-    const struct roce_native_queue_config *config = &state->run->config;
-    struct roce_native_sq *sq = &work->qps[state->index];
-    uint64_t offset = ((uint64_t)state->index * config->writes + first) * config->write_size;
-    uint32_t end = first + count;
+    const struct roce_native_queue_config *config = &work->config;
+    uint64_t offset = ((uint64_t)qp * config->writes + first) * config->write_size;
     for (uint32_t i = first; i < end; ++i, offset += config->write_size) {
-        sq->entries[i % ROCE_NATIVE_QUEUE_DEPTH] = (struct roce_native_write) {
+        work->qps[qp].entries[i % ROCE_NATIVE_QUEUE_DEPTH] = (struct roce_native_write) {
             .wr_id = i, .local_address = config->local_address + offset,
-            .remote_address = config->remote_address + offset,
-            .length = config->write_size, .rkey = config->remote_rkey,
+            .remote_address = config->remote_address + offset, .length = config->write_size,
+            .lkey = config->local_lkey, .rkey = config->remote_rkey,
         };
     }
-    if (state->run->latency_ns)
+    if (start_ns)
         *start_ns = roce_now_ns();
-    return roce_native_publish(work, config, state->index, first, end) ? 0 : ESHUTDOWN;
+    return roce_native_publish(work, config, qp, first, end);
+}
+
+bool roce_app_refill_batch(struct roce_native_work *work, bool *finished)
+{
+    *finished = true;
+    for (uint32_t qp = 0; qp < work->config.qps; ++qp) {
+        struct roce_native_sq *sq = &work->qps[qp];
+        uint32_t posted = atomic_load_explicit(&sq->posted, memory_order_relaxed);
+        if (posted == work->config.writes)
+            continue;
+        uint32_t retired = atomic_load_explicit(&sq->retired, memory_order_acquire);
+        if (posted > work->config.writes || retired > posted || posted - retired > ROCE_NATIVE_QUEUE_DEPTH)
+            return false;
+        uint32_t end = retired + ROCE_NATIVE_QUEUE_DEPTH;
+        if (end > work->config.writes)
+            end = work->config.writes;
+        if (posted < end && !post_memfd_batch(work, qp, posted, end, NULL))
+            return false;
+        if (end < work->config.writes)
+            *finished = false;
+    }
+    return true;
 }
 
 static int post_batch(struct native_qp *state, uint32_t first, uint32_t count, uint64_t *start_ns)
 {
     if (state->run->memfd_work)
-        return post_memfd_batch(state, first, count, start_ns);
+        return post_memfd_batch(state->run->memfd_work, state->index, first, first + count,
+                                state->run->latency_ns ? start_ns : NULL) ? 0 : ESHUTDOWN;
     const struct roce_native_queue_config *config = &state->run->config;
     struct ibv_send_wr writes[ROCE_NATIVE_QUEUE_DEPTH];
     struct ibv_sge segments[ROCE_NATIVE_QUEUE_DEPTH][ROCE_NATIVE_MAX_SEND_SGES];
@@ -350,13 +371,13 @@ bool roce_app_run_native(struct ibv_pd *pd, const struct ibv_mr *second_mr, cons
                          struct roce_app_native_qp *early_qp)
 {
     bool memfd = pd == NULL;
-    if ((memfd && (!session_bulk || early_qp || target_record || second_mr)) || (!memfd && !pd->context)) {
+    if ((memfd && (early_qp || target_record || second_mr)) || (!memfd && !pd->context)) {
         shutdown(app_socket, SHUT_RDWR);
         errno = EINVAL;
         return false;
     }
     struct native_run run = { .socket = app_socket, .post_batch = post_batch, .second_mr = second_mr,
-                              .pipelined = scatter_gather && post_batch > 1 };
+                              .pipelined = scatter_gather && (post_batch > 1 || (memfd && !session_bulk)) };
     atomic_init(&run.stopped, false);
     const struct roce_native_work *work = roce_native_map_work(queue_fd, false, memfd, &run.config);
     if (work == MAP_FAILED) {
@@ -417,9 +438,10 @@ bool roce_app_run_native(struct ibv_pd *pd, const struct ibv_mr *second_mr, cons
     }
     const char *latency = secure_getenv(memfd ? "ROCE_DPDK_MEMFD_WRITE_LATENCY" : "ROCE_DPDK_APP_WRITE_LATENCY");
     if (!error && latency && !strcmp(latency, "1")) {
-        if (post_batch != 1 || run.config.qps != 1) {
+        if (post_batch != 1 || run.config.qps != 1 || (memfd && run.config.local_lkey)) {
             error = EINVAL;
         } else {
+            run.pipelined = false;
             run.latency_ns = calloc(run.config.writes, sizeof(*run.latency_ns));
             if (!run.latency_ns)
                 error = ENOMEM;
@@ -458,7 +480,7 @@ bool roce_app_run_native(struct ibv_pd *pd, const struct ibv_mr *second_mr, cons
     free(run.latency_ns);
     printf("Application observed %u WRITE completions per QP%s\n", run.config.writes,
            memfd ? "" : " via libibverbs");
-    if (scatter_gather && post_batch == 1)
+    if (scatter_gather && post_batch == 1 && (!memfd || session_bulk))
         printf("APP_SERIAL_COMPLETIONS writes_per_qp=%u\n", run.config.writes);
     return true;
 }

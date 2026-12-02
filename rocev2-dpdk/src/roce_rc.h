@@ -34,9 +34,7 @@ enum roce_requester_failure {
 struct roce_requester {
     struct roce_qp qp;
     struct roce_region remote;
-    const uint8_t *source;
     uint32_t initial_psn;
-    uint32_t packets_per_write;
     uint32_t total;
     uint32_t window;
     uint32_t acked;
@@ -73,8 +71,7 @@ struct roce_responder {
 bool roce_valid_pmtu(uint16_t pmtu);
 bool roce_requester_init(struct roce_requester *r, const struct roce_qp *qp,
                          uint32_t psn, struct roce_region remote,
-                         const uint8_t *source, unsigned int retry_limit,
-                         uint32_t window, uint32_t writes);
+                         unsigned int retry_limit, uint32_t window);
 static inline bool roce_requester_can_stage(const struct roce_requester *r, uint32_t staged)
 {
     return !r->failure && staged < r->total - r->next &&
@@ -85,9 +82,6 @@ void roce_requester_write_packet(const struct roce_requester *r, uint32_t index,
                                  uint32_t segment, const uint8_t *payload,
                                  uint64_t remote_address, uint32_t rkey, uint32_t length,
                                  struct roce_packet *packet);
-/* Returns the zero-based WRITE index, or UINT32_MAX if no packet is sendable. */
-uint32_t roce_requester_stage(const struct roce_requester *r, uint32_t staged,
-                              struct roce_packet *packet);
 void roce_requester_sent(struct roce_requester *r, uint32_t count, uint64_t now);
 void roce_requester_feedback(struct roce_requester *r,
                              const struct roce_packet *packet, uint64_t now);

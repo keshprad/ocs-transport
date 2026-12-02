@@ -56,16 +56,19 @@ application verifies the bytes in its own mapping before returning the
 verification response. `make check-app` exercises the four-process
 path over memif.
 
-The requester application posts batches through a process-shared
-multi-producer doorbell queue per worker. Workers admit each batch
-while polling the data path and publish cumulative completions per QP.
-Use `--app-post-batch N` on the requester to exercise smaller live
-posts. Copy TX can wait for each batch's acknowledgement before the next
-post. Scatter/gather producers post batches as long as there is room in
-the doorbell ring or native send queue. The worker publishes completions
-after returning the TX references.
-With native scatter/gather and `--app-post-batch 1`, each producer waits
-for its verbs WC before posting its next WRITE.
+The DPDK requester consumes one queue of WRITE descriptors per QP. Each
+descriptor supplies the source, destination, length, and memory keys. A
+standalone benchmark generates the descriptors locally. A memfd application
+publishes them to shared memory, and a verbs application posts them through
+the provider. The worker uses the same packet and completion logic for all
+three. A batch can exceed the 256-entry queue because the requester refills
+slots as earlier WRITEs retire.
+
+Use `--app-post-batch N` to control how many WRITEs the benchmark application
+posts at a time. The worker publishes completions after the peer acknowledges
+the WRITE and the driver releases its payload references. With native
+scatter/gather and `--app-post-batch 1`, each producer waits for its verbs
+completion before posting the next WRITE.
 
 With the registration module loaded and accessible to the client, use
 `./roce_app_write "$APP_SOCKET" --kernel-mr /dev/roce_mr` to register a
@@ -96,10 +99,8 @@ application payload. [DPDK TAP PMD](https://doc.dpdk.org/guides-23.11/nics/tap.h
 On a physical port this mode currently supports mlx5 in IOVA-as-VA mode
 with either memfd backing or a registered MR and a DMA-BUF-capable PMD.
 The mlx5 driver registers a writable service alias for DMA. The application
-keeps each submitted buffer stable until its completion. For native queues,
-the worker requires both an RC acknowledgement and release of the PMD's
-references to that WRITE's payload. The benchmark verifies the received
-bytes before it reports the transfer complete.
+keeps each submitted buffer stable until its completion. The benchmark
+verifies the received bytes before it reports the transfer complete.
 
 ### Single-link memfd WRITE latency
 
@@ -219,19 +220,19 @@ MR and acknowledges with `F`.
 
 ### Bulk benchmark using the reusable session
 
-Pass `--app-session-bulk` to both `roce_write` workers and start the usual
-`roce_app_write` clients. The size and `--writes` still give the bytes per WRITE
-and the total WRITEs per QP. The clients fill and register the full batch buffers
-before timing and feed the reusable send queues in batches controlled by
-`--app-post-batch`. The receiver verifies the full destination buffer before
-teardown. With `--mr-socket` the sender uses libibverbs. With memfd it uses the
-same shared send queues as the NCCL plugin.
+For a fixed workload the positional size is the bytes per WRITE, and `--writes`
+is the total number of WRITEs per QP. The benchmark fills its buffers before
+timing and verifies the full destination buffer before reporting success.
+Fixed workloads and open-ended sessions use the same descriptor queues.
+Existing launchers can pass `--app-session-bulk` to both workers and start the
+usual `roce_app_write` clients. With this option and `--mr-socket`, the sender
+posts through libibverbs.
 
 The workers retain the existing `--report-bw` output and start gate. For
 `--report-latency`, use one QP and one worker with scatter/gather and
-`--app-post-batch 1`. Use the existing latency environment variables to time
-application submission through completion. For a matched comparison, run the
-same profile once per mode and add `--app-session-bulk` for the reusable queue.
+`--app-post-batch 1`. Set `ROCE_DPDK_MEMFD_WRITE_LATENCY=1` for the memfd
+sender application or `ROCE_DPDK_APP_WRITE_LATENCY=1` for the verbs sender
+application to time submission through completion.
 
 ### In-band connection setup
 
@@ -245,7 +246,7 @@ reports transfer completion and payload verification. CM establishment,
 start of data polling, and disconnect use the in-band connection state.
 
 With `--app-socket`, the application issues its connect or listen request
-over the local Unix socket. The requester gets its doorbell queue after
+over the local Unix socket. The requester gets its WRITE descriptor queue after
 the worker reports establishment. `make check-app` exercises this path
 alongside scatter/gather TX and CPU receive placement.
 

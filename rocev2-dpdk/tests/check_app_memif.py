@@ -10,6 +10,7 @@ import re
 import select
 import socket
 import subprocess
+import sys
 import tempfile
 
 from check_memif import BINARY, command
@@ -185,6 +186,7 @@ def main():
     if len(cpus) < 2:
         raise RuntimeError("application test needs two available CPUs")
     if args.verbs_provider:
+        check(cpus, 1027, 521, 2, 1, None, scatter_gather=True, provider=args.verbs_provider)
         check(cpus, 8195, 521, 1, 1, None, scatter_gather=True, provider=args.verbs_provider,
               post_batch=31, session_bulk=True)
         check(cpus, 8195, 3, 1, 1, None, cm=True, provider=args.verbs_provider,
@@ -210,7 +212,13 @@ def main():
         return
     if not args.kernel_mr:
         check_idle_session(cpus)
+        with tempfile.TemporaryDirectory(prefix="roce-latency-") as directory:
+            for name, options in (("worker", []), ("application", ["--memfd-app-latency"])):
+                subprocess.run([sys.executable, Path(__file__).with_name("memfd_latency.py"),
+                                "memif", Path(directory) / name, "--size", "1027",
+                                "--warmup", "1", "--samples", "5", *options], check=True)
     check(cpus, 8195, 1, 1, 1, args.kernel_mr, scatter_gather=True, tx_mode_args=[])
+    check(cpus, 1027, 521, 2, 1, args.kernel_mr, scatter_gather=True)
     check(cpus, 8195, 521, 1, 1, args.kernel_mr, scatter_gather=True, post_batch=31, session_bulk=True)
     check(cpus, 8195, 1, 1, 1, args.kernel_mr, tx_mode_args=[], tx_mode_env="copy")
     check(cpus, 8195, 1, 1, 1, args.kernel_mr, tx_mode_env="scatter-gather")

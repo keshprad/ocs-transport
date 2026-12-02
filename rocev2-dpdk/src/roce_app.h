@@ -11,12 +11,13 @@
 #include <stdint.h>
 
 struct roce_app_qp_progress {
-    _Alignas(64) _Atomic uint32_t admitted;
+    _Alignas(64) uint32_t reserved;
     _Atomic uint32_t completed;
 };
 
-struct roce_app_work {
-    struct roce_doorbell doorbells[ROCE_LAB_MAX_QPS];
+/* Preserve the receive progress mapping layout used by existing NCCL plugins. */
+struct roce_app_rx_progress {
+    struct roce_doorbell reserved_doorbells[ROCE_LAB_MAX_QPS];
     struct roce_app_qp_progress qps[ROCE_LAB_MAX_QPS];
 };
 
@@ -25,7 +26,7 @@ struct roce_app_memory {
     uint8_t *buffer;
     size_t length;
     uint32_t qpn;
-    struct roce_app_work *work;
+    struct roce_app_rx_progress *rx_progress;
     struct roce_native_work *native;
     uint32_t native_version;
     bool multi_mr_writes;
@@ -39,7 +40,7 @@ struct roce_app_config {
     bool dma_writable;
     bool in_band_cm;
     bool scatter_gather;
-    bool native_queues;
+    bool verbs_queues;
     bool two_sge_writes;
     bool multi_mr_writes;
     bool rdmacm;
@@ -47,7 +48,7 @@ struct roce_app_config {
 
 bool roce_app_attach(const char *path, const struct roce_lab_options *options,
                      const struct roce_app_config *config, struct roce_app_memory *memory);
-bool roce_app_connected(struct roce_app_memory *memory, const struct roce_lab_options *options);
+bool roce_app_connected(const struct roce_app_memory *memory);
 bool roce_app_send_auxiliary(const struct roce_app_memory *memory, const struct roce_lab_options *options,
                              const struct roce_lab_offer *peer);
 bool roce_app_offer_native(struct roce_app_memory *memory, const struct roce_lab_options *options,

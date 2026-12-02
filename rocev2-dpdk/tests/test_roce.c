@@ -21,12 +21,47 @@ static struct roce_responder responder(uint8_t *destination, struct roce_region 
     };
 }
 
-static struct roce_packet transmit(struct roce_requester *tx, uint64_t now)
+struct test_write {
+    const uint8_t *source;
+    struct roce_region target;
+    uint32_t first_packet;
+};
+
+static struct test_write post_write(struct roce_requester *tx, const uint8_t *source, struct roce_region target)
 {
+    struct test_write write = { .source = source, .target = target, .first_packet = tx->total };
+    tx->total += (uint32_t)((target.size - 1) / tx->qp.pmtu + 1);
+    return write;
+}
+
+static struct roce_packet stage(const struct roce_requester *tx, const struct test_write *write, uint32_t staged)
+{
+    assert(roce_requester_can_stage(tx, staged));
+    uint32_t index = tx->next + staged;
+    uint32_t segment = index - write->first_packet;
+    size_t offset = (size_t)segment * tx->qp.pmtu;
+    assert(offset < write->target.size);
     struct roce_packet packet;
-    assert(roce_requester_stage(tx, 0, &packet) != UINT32_MAX);
+    roce_requester_write_packet(tx, index, segment, write->source + offset, write->target.address,
+                                write->target.rkey, (uint32_t)write->target.size, &packet);
+    return packet;
+}
+
+static struct roce_packet transmit(struct roce_requester *tx, const struct test_write *write, uint64_t now)
+{
+    struct roce_packet packet = stage(tx, write, 0);
     roce_requester_sent(tx, 1, now);
     return packet;
+}
+
+static void test_empty_requester(void)
+{
+    struct roce_region region = { .address = UINT64_MAX - UINT32_MAX, .rkey = 77, .size = UINT64_C(1) << 32 };
+    struct roce_requester tx;
+    assert(roce_requester_init(&tx, &send_qp, 0, region, 3, ROCE_SEND_WINDOW_DEFAULT));
+    assert(!roce_requester_can_stage(&tx, 0));
+    ++region.address;
+    assert(!roce_requester_init(&tx, &send_qp, 0, region, 3, ROCE_SEND_WINDOW_DEFAULT));
 }
 
 static void test_sequence_nak_and_lost_final_ack(void)
@@ -37,10 +72,11 @@ static void test_sequence_nak_and_lost_final_ack(void)
     const uint32_t psn = ROCE_PSN_MASK - 1;
     struct roce_region region = { .address = UINT64_C(0x100100000), .rkey = 0x21, .size = sizeof(source) };
     struct roce_requester tx;
-    assert(roce_requester_init(&tx, &send_qp, psn, region, source, 3, ROCE_SEND_WINDOW_DEFAULT, 1));
+    assert(roce_requester_init(&tx, &send_qp, psn, region, 3, ROCE_SEND_WINDOW_DEFAULT));
+    struct test_write write = post_write(&tx, source, region);
     struct roce_responder rx = responder(destination, region, psn);
-    struct roce_packet first = transmit(&tx, 0), lost = transmit(&tx, 0);
-    struct roce_packet third = transmit(&tx, 0), last = transmit(&tx, 0), ack;
+    struct roce_packet first = transmit(&tx, &write, 0), lost = transmit(&tx, &write, 0);
+    struct roce_packet third = transmit(&tx, &write, 0), last = transmit(&tx, &write, 0), ack;
     assert(roce_responder_can_establish(&rx, &first));
     assert(!roce_responder_can_establish(&rx, &lost));
     struct roce_packet invalid = first;
@@ -67,7 +103,7 @@ static void test_sequence_nak_and_lost_final_ack(void)
     roce_requester_feedback(&tx, &ack, 1);
     assert(tx.retries == 1);
     for (uint32_t i = tx.next; i < tx.total; ++i) {
-        struct roce_packet packet = transmit(&tx, 1);
+        struct roce_packet packet = transmit(&tx, &write, 1);
         assert(roce_responder_receive(&rx, &packet, &ack) == (i == tx.total - 1));
     }
     assert(rx.msn == 1 && ack.psn == 1 && ack.msn == 1 && ack.syndrome == ROCE_ACK_NO_CREDIT);
@@ -76,7 +112,7 @@ static void test_sequence_nak_and_lost_final_ack(void)
     assert(tx.retries == 1);
     roce_requester_poll_timer(&tx, 9, 8);
     assert(tx.retries == 2);
-    struct roce_packet retry = transmit(&tx, 9);
+    struct roce_packet retry = transmit(&tx, &write, 9);
     uint8_t original = destination[256];
     destination[256] ^= 1; /* A duplicate must never write to memory again. */
     assert(roce_responder_receive(&rx, &retry, &ack));
@@ -90,15 +126,16 @@ static void test_window_timeout_and_address_validation(void)
     uint8_t source[33 * 256] = {1}, dest[sizeof(source)] = {0};
     struct roce_region region = { .address = UINT64_C(0xffffffff00000000), .rkey = 4, .size = sizeof(source) };
     struct roce_requester tx;
-    assert(roce_requester_init(&tx, &send_qp, 6, region, source, 1, ROCE_SEND_WINDOW_DEFAULT, 1));
+    assert(roce_requester_init(&tx, &send_qp, 6, region, 1, ROCE_SEND_WINDOW_DEFAULT));
+    struct test_write write = post_write(&tx, source, region);
     struct roce_responder rx = responder(dest, region, 6);
     struct roce_packet ack, packet;
     for (unsigned int i = 0; i < 32; ++i) {
-        packet = transmit(&tx, 100);
+        packet = transmit(&tx, &write, 100);
         assert(packet.ack_requested == (i == 31));
         assert(roce_responder_receive(&rx, &packet, &ack) == (i == 31));
     }
-    assert(roce_requester_stage(&tx, 0, &packet) == UINT32_MAX);
+    assert(!roce_requester_can_stage(&tx, 0));
     struct roce_packet invalid = ack;
     invalid.qpn ^= 1;
     roce_requester_feedback(&tx, &invalid, 101);
@@ -113,12 +150,12 @@ static void test_window_timeout_and_address_validation(void)
     roce_requester_feedback(&tx, &invalid, 101);
     assert(tx.acked == 0 && tx.next == 32);
     roce_requester_feedback(&tx, &ack, 101);
-    assert(tx.acked == 32 && transmit(&tx, 101).opcode == ROCE_WRITE_LAST);
+    assert(tx.acked == 32 && transmit(&tx, &write, 101).opcode == ROCE_WRITE_LAST);
     roce_requester_feedback(&tx, &ack, 107);
     assert(tx.acked == 32 && tx.last_progress == 101);
     roce_requester_poll_timer(&tx, 111, 10);
     assert(tx.retries == 1 && tx.failure == ROCE_REQUESTER_OK && tx.next == 32);
-    transmit(&tx, 111);
+    transmit(&tx, &write, 111);
     roce_requester_poll_timer(&tx, 121, 10);
     assert(tx.failure == ROCE_REQUESTER_RETRY_EXCEEDED && tx.acked == 32);
 }
@@ -130,9 +167,10 @@ static void test_single_packet_and_access_errors(void)
     struct roce_region region = { .address = 1000, .rkey = 77, .size = sizeof(destination) };
     struct roce_region remote = { .address = 1007, .rkey = 77, .size = sizeof(source) };
     struct roce_requester tx;
-    assert(roce_requester_init(&tx, &send_qp, 2, remote, source, 3, ROCE_SEND_WINDOW_DEFAULT, 1));
+    assert(roce_requester_init(&tx, &send_qp, 2, remote, 3, ROCE_SEND_WINDOW_DEFAULT));
+    struct test_write write = post_write(&tx, source, remote);
     struct roce_responder rx = responder(destination, region, 2);
-    struct roce_packet packet = transmit(&tx, 0), ack;
+    struct roce_packet packet = transmit(&tx, &write, 0), ack;
     assert(packet.opcode == ROCE_WRITE_ONLY && packet.payload_length == sizeof(source));
     assert(roce_responder_receive(&rx, &packet, &ack));
     assert(rx.msn == 1 && ack.msn == 1 && ack.psn == 2 && ack.syndrome == ROCE_ACK_NO_CREDIT);
@@ -164,16 +202,21 @@ static void test_fatal_nak_progress(void)
 {
     enum { WRITE_SIZE = 259, WRITES = 3 };
     const uint8_t source[WRITE_SIZE * WRITES] = {0};
-    const struct roce_region remote = { .address = 1000, .rkey = 77, .size = WRITE_SIZE };
+    const struct roce_region remote = { .address = 1000, .rkey = 77, .size = sizeof(source) };
     const uint32_t start = ROCE_PSN_MASK - 1;
     const enum roce_requester_failure errors[] = {
         ROCE_REQUESTER_REMOTE_INVALID, ROCE_REQUESTER_REMOTE_ACCESS, ROCE_REQUESTER_REMOTE_OPERATION,
     };
     for (size_t i = 0; i < sizeof(errors) / sizeof(errors[0]); ++i) {
         struct roce_requester tx;
-        assert(roce_requester_init(&tx, &send_qp, start, remote, source, 2, ROCE_SEND_WINDOW_DEFAULT, WRITES));
-        while (tx.next < tx.total)
-            transmit(&tx, 0);
+        assert(roce_requester_init(&tx, &send_qp, start, remote, 2, ROCE_SEND_WINDOW_DEFAULT));
+        for (uint32_t wr = 0; wr < WRITES; ++wr) {
+            uint32_t offset = wr * WRITE_SIZE;
+            struct roce_region target = { .address = remote.address + offset, .rkey = remote.rkey, .size = WRITE_SIZE };
+            struct test_write write = post_write(&tx, source + offset, target);
+            while (tx.next < tx.total)
+                transmit(&tx, &write, 0);
+        }
         struct roce_packet feedback = {
             .src = send_qp.peer, .dst = send_qp.local, .qpn = send_qp.local_qpn,
             .opcode = ROCE_ACK, .pkey = ROCE_PKEY, .syndrome = (uint8_t)errors[i],
@@ -186,9 +229,7 @@ static void test_fatal_nak_progress(void)
         feedback.psn = (start + 3) & ROCE_PSN_MASK;
         roce_requester_feedback(&tx, &feedback, 2);
         assert(tx.failure == errors[i] && tx.acked == 3);
-        assert(tx.acked / tx.packets_per_write == 1);
-        struct roce_packet packet;
-        assert(roce_requester_stage(&tx, 0, &packet) == UINT32_MAX);
+        assert(!roce_requester_can_stage(&tx, 0));
         feedback.psn = (start + tx.total - 1) & ROCE_PSN_MASK;
         feedback.syndrome = ROCE_ACK_NO_CREDIT;
         roce_requester_feedback(&tx, &feedback, 3);
@@ -201,15 +242,16 @@ static void test_short_tx_burst(void)
     uint8_t source[80 * 256] = {0};
     struct roce_region region = { .address = 1000, .rkey = 77, .size = sizeof(source) };
     struct roce_requester tx;
-    assert(roce_requester_init(&tx, &send_qp, 5, region, source, 3, 64, 1));
+    assert(roce_requester_init(&tx, &send_qp, 5, region, 3, 64));
+    struct test_write write = post_write(&tx, source, region);
     struct roce_packet packet;
-    assert(roce_requester_stage(&tx, 31, &packet) == 0 && packet.ack_requested);
-    assert(roce_requester_stage(&tx, 63, &packet) == 0 && packet.ack_requested);
-    assert(roce_requester_stage(&tx, 64, &packet) == UINT32_MAX);
+    assert(stage(&tx, &write, 31).ack_requested);
+    assert(stage(&tx, &write, 63).ack_requested);
+    assert(!roce_requester_can_stage(&tx, 64));
     assert(tx.next == 0 && tx.sent == 0);
     roce_requester_sent(&tx, 16, 1);
     assert(tx.next == 16 && tx.sent == 16);
-    assert(roce_requester_stage(&tx, 0, &packet) == 0);
+    packet = stage(&tx, &write, 0);
     assert(packet.psn == 21 && packet.payload == source + 16 * 256);
     roce_requester_sent(&tx, 0, 2);
     assert(tx.next == 16 && tx.sent == 16 && tx.last_progress == 1);
@@ -223,15 +265,20 @@ static void test_pipelined_writes(void)
     for (size_t i = 0; i < sizeof(source); ++i)
         source[i] = (uint8_t)((i * 17) ^ (i >> 8));
 
-    struct roce_region region = { .address = 1000, .rkey = 77, .size = WRITE_SIZE };
+    struct roce_region region = { .address = 1000, .rkey = 77, .size = sizeof(destination) };
     uint32_t start = ROCE_PSN_MASK - 1;
     struct roce_requester tx;
-    assert(roce_requester_init(&tx, &send_qp, start, region, source, 3, 64, WRITES));
-    region.size = sizeof(destination);
+    assert(roce_requester_init(&tx, &send_qp, start, region, 3, 64));
+    struct test_write writes[WRITES];
+    for (uint32_t wr = 0; wr < WRITES; ++wr) {
+        uint32_t offset = wr * WRITE_SIZE;
+        struct roce_region target = { .address = region.address + offset, .rkey = region.rkey, .size = WRITE_SIZE };
+        writes[wr] = post_write(&tx, source + offset, target);
+    }
     struct roce_responder rx = responder(destination, region, start);
     struct roce_packet packets[2 * WRITES], feedback;
     for (unsigned int i = 0; i < 2 * WRITES; ++i) {
-        assert(roce_requester_stage(&tx, i, &packets[i]) == i / 2);
+        packets[i] = stage(&tx, &writes[i / 2], i);
         assert(packets[i].psn == ((start + i) & ROCE_PSN_MASK));
         assert(packets[i].opcode == (i % 2 ? ROCE_WRITE_LAST : ROCE_WRITE_FIRST));
         assert(packets[i].remote_address == region.address + (i / 2) * WRITE_SIZE);
@@ -267,16 +314,16 @@ static void test_variable_write_packets(void)
     for (size_t i = 0; i < sizeof(source); ++i)
         source[i] = (uint8_t)(i ^ (i >> 5));
 
-    struct roce_region region = { .address = 1000, .rkey = 77, .size = 342 };
+    struct roce_region region = { .address = 1000, .rkey = 77, .size = sizeof(destination) };
     const uint32_t start = ROCE_PSN_MASK - 1;
     struct roce_requester tx;
-    assert(roce_requester_init(&tx, &send_qp, start, region, source, 3, 64, 3));
-    tx.total = 5;
-    region.size = sizeof(destination);
+    assert(roce_requester_init(&tx, &send_qp, start, region, 3, 64));
+    assert(!roce_requester_can_stage(&tx, 0));
     struct roce_responder rx = responder(destination, region, start);
     size_t offset = 0;
     for (size_t wr = 0; wr < sizeof(lengths) / sizeof(lengths[0]); ++wr) {
         uint32_t count = 1 + (lengths[wr] - 1) / send_qp.pmtu;
+        tx.total += count;
         for (uint32_t segment = 0; segment < count; ++segment) {
             struct roce_packet packet, ack;
             uint32_t index = tx.next;
@@ -374,8 +421,10 @@ static void test_registered_targets(void)
     rx.target_context = &fixture;
     struct roce_responder fresh = rx;
     struct roce_requester tx;
-    assert(roce_requester_init(&tx, &send_qp, 0, first_region, source, 3, ROCE_SEND_WINDOW_DEFAULT, 1));
-    struct roce_packet first = transmit(&tx, 1), middle = transmit(&tx, 1), last = transmit(&tx, 1), ack;
+    assert(roce_requester_init(&tx, &send_qp, 0, first_region, 3, ROCE_SEND_WINDOW_DEFAULT));
+    struct test_write write = post_write(&tx, source, first_region);
+    struct roce_packet first = transmit(&tx, &write, 1), middle = transmit(&tx, &write, 1);
+    struct roce_packet last = transmit(&tx, &write, 1), ack;
     first.rkey = 2;
     first.remote_address = 0x2000;
     assert(roce_responder_can_establish(&rx, &first) && !fixture.held && !rx.accepted);
@@ -405,6 +454,7 @@ static void test_registered_targets(void)
 
 int main(void)
 {
+    test_empty_requester();
     test_two_payload_spans();
     test_registered_targets();
     test_sequence_nak_and_lost_final_ack();

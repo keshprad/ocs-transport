@@ -30,20 +30,13 @@ static bool for_qp(const struct roce_packet *packet, const struct roce_qp *qp)
 
 bool roce_requester_init(struct roce_requester *r, const struct roce_qp *qp,
                          uint32_t psn, struct roce_region remote,
-                         const uint8_t *source, unsigned int retry_limit,
-                         uint32_t window, uint32_t writes)
+                         unsigned int retry_limit, uint32_t window)
 {
-    if (!roce_valid_pmtu(qp->pmtu) || psn > ROCE_PSN_MASK || !remote.size || !source ||
-        remote.size > UINT32_MAX || !writes || !window || window > ROCE_SEND_WINDOW_MAX)
-        return false;
-    uint32_t packets = (uint32_t)((remote.size - 1) / qp->pmtu + 1);
-    uint64_t bytes = remote.size * writes;
-    if (packets > UINT32_MAX / writes || bytes > SIZE_MAX ||
-        bytes - 1 > UINT64_MAX - remote.address)
+    if (!roce_valid_pmtu(qp->pmtu) || psn > ROCE_PSN_MASK || !window || window > ROCE_SEND_WINDOW_MAX ||
+        !remote.size || remote.size - 1 > UINT64_MAX - remote.address)
         return false;
     *r = (struct roce_requester) {
-        .qp = *qp, .remote = remote, .source = source, .initial_psn = psn,
-        .packets_per_write = packets, .total = packets * writes, .window = window,
+        .qp = *qp, .remote = remote, .initial_psn = psn, .window = window,
         .retry_limit = retry_limit, .retries_left = retry_limit,
     };
     return true;
@@ -69,22 +62,8 @@ void roce_requester_write_packet(const struct roce_requester *r, uint32_t index,
     packet->ack_requested = last || (index + 1) % ACK_INTERVAL == 0 ||
                             index + 1 - r->acked == r->window;
     packet->remote_address = remote_address;
-        packet->rkey = rkey;
+    packet->rkey = rkey;
     packet->write_length = length;
-}
-
-uint32_t roce_requester_stage(const struct roce_requester *r, uint32_t staged,
-                              struct roce_packet *packet)
-{
-    if (!roce_requester_can_stage(r, staged))
-        return UINT32_MAX;
-    uint32_t index = r->next + staged;
-    uint32_t write = index / r->packets_per_write;
-    uint32_t segment = index % r->packets_per_write;
-    size_t offset = (size_t)write * r->remote.size;
-    roce_requester_write_packet(r, index, segment, r->source + offset + (size_t)segment * r->qp.pmtu,
-                                r->remote.address + offset, r->remote.rkey, (uint32_t)r->remote.size, packet);
-    return write;
 }
 
 void roce_requester_sent(struct roce_requester *r, uint32_t count, uint64_t now)

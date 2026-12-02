@@ -1,5 +1,6 @@
 #define _GNU_SOURCE
 #include "roce_app.h"
+#include "roce_app_native.h"
 #include "roce_cm_dpdk.h"
 #include "roce_doorbell.h"
 #include "roce_dpdk_io.h"
@@ -63,10 +64,10 @@ struct datapath_options {
     bool report_latency;
     uint64_t *latency_ns;
     bool scatter_gather;
-    bool native_queues;
+    bool verbs_queues;
     bool app_session;
     bool session_bulk;
-    bool tx_burst_completions;
+    bool retire_tail_on_stop;
     bool two_sge_writes;
     bool multi_mr_writes;
     bool multi_mr_targets;
@@ -120,8 +121,7 @@ struct native_write {
 struct write_run {
     const struct datapath_options *options;
     struct rte_mempool *pool;
-    struct roce_app_work *work;
-    struct roce_app_work *rx_progress;
+    struct roce_app_rx_progress *rx_progress;
     struct roce_native_work *native;
     struct roce_cm_port *cm;
     struct native_write (*native_writes)[ROCE_NATIVE_QUEUE_DEPTH];
@@ -251,8 +251,7 @@ static struct rte_mbuf_ext_shared_info *write_tx_reference(const struct write_wo
                                                           uint32_t index, uint32_t sequence)
 {
     const struct write_run *run = worker->run;
-    uint32_t slot = run->native ? (worker->first_qp + index) * ROCE_NATIVE_QUEUE_DEPTH +
-                                    sequence % ROCE_NATIVE_QUEUE_DEPTH : worker->queue;
+    uint32_t slot = (worker->first_qp + index) * ROCE_NATIVE_QUEUE_DEPTH + sequence % ROCE_NATIVE_QUEUE_DEPTH;
     return &run->tx_refs[slot].shared;
 }
 
@@ -298,8 +297,7 @@ static bool send_requests(struct write_worker *worker,
     struct roce_packet packet;
     uint16_t count = 0;
     while (count < limit) {
-        uint32_t sequence = run->native ? stage_native_write(worker, index, count, &packet) :
-                                         roce_requester_stage(requester, count, &packet);
+        uint32_t sequence = stage_native_write(worker, index, count, &packet);
         if (sequence == UINT32_MAX)
             break;
         /* A full queue window must still generate an ACK before another send. */
@@ -410,6 +408,9 @@ static bool init_qps(struct write_worker *worker, uint32_t first, uint16_t pmtu,
     struct write_run *run = worker->run;
     const struct datapath_options *options = run->options;
     uint64_t qp_bytes = local->region.size * options->writes;
+    if (run->sender && (!options->app_session || options->session_bulk) &&
+        (local->region.size - 1) / pmtu + 1 > UINT32_MAX / options->writes)
+        return false;
     for (uint32_t i = 0; i < worker->qps; ++i) {
         uint32_t index = first + i;
         struct roce_qp qp = {
@@ -420,14 +421,14 @@ static bool init_qps(struct write_worker *worker, uint32_t first, uint16_t pmtu,
         uint64_t offset = qp_bytes * index;
         if (run->sender) {
             struct roce_region remote = peer->region;
+            if (offset > UINT64_MAX - remote.address)
+                return false;
             remote.address += offset;
+            remote.size = qp_bytes;
             if (!roce_requester_init(&worker->states[i].requester, &qp,
                                      roce_native_psn(local->psn, index),
-                                     remote, buffer + offset, ROCE_LAB_RETRIES,
-                                     options->send_window, options->writes))
+                                     remote, ROCE_LAB_RETRIES, options->send_window))
                 return false;
-            if (run->native)
-                worker->states[i].requester.total = 0;
         } else {
             worker->states[i].responder = (struct roce_responder) {
                 .qp = qp, .buffer = buffer + offset,
@@ -514,15 +515,17 @@ static bool receive_packets(struct write_worker *worker, uint64_t now)
                     uint32_t acknowledged = requester->acked;
                     roce_requester_feedback(requester, &packet, now);
                     if (requester->acked != acknowledged) {
-                        if (worker->latency_ns && requester->acked % requester->packets_per_write == 0) {
-                            uint32_t write = requester->acked / requester->packets_per_write - 1;
-                            worker->latency_ns[write] = roce_now_ns() - worker->write_start_ns;
-                            worker->write_start_ns = 0;
+                        if (worker->latency_ns) {
+                            uint32_t seq = worker->acknowledged_writes[index];
+                            const struct native_write *writes = run->native_writes[worker->first_qp + index];
+                            if (requester->acked == writes[seq % ROCE_NATIVE_QUEUE_DEPTH].end_packet) {
+                                worker->latency_ns[seq] = roce_now_ns() - worker->write_start_ns;
+                                worker->write_start_ns = 0;
+                            }
                         }
                         worker->completed += requester->acked == requester->total &&
-                            (!run->native || worker->posted[index] == writes);
-                        if (run->work || run->native)
-                            worker->pending_completions |= UINT32_C(1) << index;
+                            worker->posted[index] == writes;
+                        worker->pending_completions |= UINT32_C(1) << index;
                     }
                 } else {
                     struct roce_responder *responder = &worker->states[index].responder;
@@ -564,30 +567,6 @@ static bool receive_packets(struct write_worker *worker, uint64_t now)
             roce_cm_transmit(run->port, run->pool, session, now);
         if (session->phase != ROCE_CM_ESTABLISHED)
             return false;
-    }
-    return true;
-}
-
-static bool admit_writes(struct write_worker *worker)
-{
-    const struct write_run *run = worker->run;
-    if (!run->work || worker->fully_posted == worker->qps)
-        return true;
-    struct roce_doorbell *doorbell = &run->work->doorbells[worker->queue];
-    for (unsigned i = 0; i < ROCE_DOORBELL_SLOTS; ++i) {
-        uint64_t item = roce_doorbell_take(doorbell, &worker->doorbell_cursor);
-        if (!item)
-            break;
-        uint32_t qp = (uint32_t)(item >> 32);
-        uint32_t count = (uint32_t)item;
-        uint32_t index = qp - worker->first_qp - 1;
-        if (index >= worker->qps || !count || count > run->options->writes - worker->posted[index]) {
-            fprintf(stderr, "invalid application work for worker %u\n", worker->queue);
-            return false;
-        }
-        worker->posted[index] += count;
-        worker->fully_posted += worker->posted[index] == run->options->writes;
-        atomic_store_explicit(&run->work->qps[qp - 1].admitted, worker->posted[index], memory_order_release);
     }
     return true;
 }
@@ -757,7 +736,7 @@ static enum roce_native_wc_status validate_native_write(const struct write_worke
         return ROCE_NATIVE_WC_LOCAL_LENGTH;
     if (!worker->run->options->multi_mr_targets &&
         (wqe->rkey != requester->remote.rkey ||
-         !roce_native_contains(requester->remote.address, requester->remote.size * worker->run->options->writes,
+         !roce_native_contains(requester->remote.address, requester->remote.size,
                                wqe->remote_address, bytes)))
         return ROCE_NATIVE_WC_REMOTE_ACCESS;
     return ROCE_NATIVE_WC_SUCCESS;
@@ -784,7 +763,7 @@ static bool admit_native_qp(struct write_worker *worker, uint32_t index)
         head - worker->completions[index] > ROCE_NATIVE_QUEUE_DEPTH)
         return false;
     uint64_t bytes = worker->admitted_bytes[index];
-    uint64_t capacity = requester->remote.size * run->options->writes;
+    uint64_t capacity = requester->remote.size;
     uint32_t packets = requester->total;
     for (; sequence < head; ++sequence) {
         uint32_t slot = sequence % ROCE_NATIVE_QUEUE_DEPTH;
@@ -830,7 +809,7 @@ static bool admit_native_qp(struct write_worker *worker, uint32_t index)
 static bool admit_native_writes(struct write_worker *worker, uint64_t now)
 {
     const struct write_run *run = worker->run;
-    if (!run->native || worker->fully_posted == worker->qps)
+    if (worker->fully_posted == worker->qps)
         return true;
     struct roce_doorbell *doorbell = &run->native->doorbells[worker->queue];
     uint64_t notifications = atomic_load_explicit(&doorbell->notifications, memory_order_acquire);
@@ -871,61 +850,44 @@ static bool publish_completions(struct write_worker *worker)
     uint32_t pending = worker->pending_completions;
     if (!pending)
         return true;
-    if (!run->native && run->tx_refs && rte_mbuf_ext_refcnt_read(&run->tx_refs[worker->queue].shared) != 1) {
-        if (!run->options->tx_burst_completions)
-            return true;
-        /* A serialized requester can be waiting on this completion before posting again. */
-        rte_eth_tx_descriptor_status(run->port, worker->queue, 0);
-        if (rte_mbuf_ext_refcnt_read(&run->tx_refs[worker->queue].shared) != 1)
-            return true;
-    }
     worker->pending_completions = 0;
     bool polled_tx = false;
     for (; pending; pending &= pending - 1) {
         uint32_t i = (uint32_t)__builtin_ctz(pending);
         const struct roce_requester *requester = &worker->states[i].requester;
-        uint32_t completed;
-        if (run->native) {
-            struct roce_native_sq *sq = &run->native->qps[worker->first_qp + i];
-            struct native_write *writes = run->native_writes[worker->first_qp + i];
-            completed = worker->acknowledged_writes[i];
-            while (completed < worker->posted[i] &&
-                   writes[completed % ROCE_NATIVE_QUEUE_DEPTH].end_packet <= requester->acked)
-                ++completed;
-            worker->acknowledged_writes[i] = completed;
-            atomic_store_explicit(&sq->acknowledged, completed, memory_order_relaxed);
-            uint32_t retired = worker->completions[i];
-            for (; retired < completed; ++retired) {
-                if (run->tx_refs) {
-                    struct rte_mbuf_ext_shared_info *shared = write_tx_reference(worker, i, retired);
-                    if (rte_mbuf_ext_refcnt_read(shared) != 1 && !polled_tx) {
-                        /* mlx5 can reap signaled TX completions even while the SQ has no new work. */
-                        rte_eth_tx_descriptor_status(run->port, worker->queue, 0);
-                        polled_tx = true;
-                    }
-                    if (rte_mbuf_ext_refcnt_read(shared) != 1)
-                        break;
+        struct roce_native_sq *sq = &run->native->qps[worker->first_qp + i];
+        struct native_write *writes = run->native_writes[worker->first_qp + i];
+        uint32_t completed = worker->acknowledged_writes[i];
+        while (completed < worker->posted[i] &&
+               writes[completed % ROCE_NATIVE_QUEUE_DEPTH].end_packet <= requester->acked)
+            ++completed;
+        worker->acknowledged_writes[i] = completed;
+        atomic_store_explicit(&sq->acknowledged, completed, memory_order_relaxed);
+        uint32_t retired = worker->completions[i];
+        for (; retired < completed; ++retired) {
+            if (run->tx_refs) {
+                struct rte_mbuf_ext_shared_info *shared = write_tx_reference(worker, i, retired);
+                if (rte_mbuf_ext_refcnt_read(shared) != 1 && !polled_tx) {
+                    /* mlx5 can reap signaled TX completions even while the SQ has no new work. */
+                    rte_eth_tx_descriptor_status(run->port, worker->queue, 0);
+                    polled_tx = true;
                 }
-                if (run->regions && !release_tx_regions(run->regions, &writes[retired % ROCE_NATIVE_QUEUE_DEPTH])) {
-                    fprintf(stderr, "native TX mapping release failed\n");
-                    return false;
-                }
-                sq->status[retired % ROCE_NATIVE_QUEUE_DEPTH] = ROCE_NATIVE_WC_SUCCESS;
+                if (rte_mbuf_ext_refcnt_read(shared) != 1)
+                    break;
             }
-            /* The PMD can finish DMA after the peer's last ACK. */
-            if (retired < completed)
-                worker->pending_completions |= UINT32_C(1) << i;
-            if (retired == worker->completions[i])
-                continue;
-            atomic_store_explicit(&sq->retired, retired, memory_order_release);
-            completed = retired;
-        } else {
-            completed = requester->acked / requester->packets_per_write;
-            if (completed != worker->completions[i])
-                atomic_store_explicit(&run->work->qps[worker->first_qp + i].completed, completed,
-                                      memory_order_release);
+            if (run->regions && !release_tx_regions(run->regions, &writes[retired % ROCE_NATIVE_QUEUE_DEPTH])) {
+                fprintf(stderr, "native TX mapping release failed\n");
+                return false;
+            }
+            sq->status[retired % ROCE_NATIVE_QUEUE_DEPTH] = ROCE_NATIVE_WC_SUCCESS;
         }
-        worker->completions[i] = completed;
+        /* The PMD can finish DMA after the peer's last ACK. */
+        if (retired < completed)
+            worker->pending_completions |= UINT32_C(1) << i;
+        if (retired == worker->completions[i])
+            continue;
+        atomic_store_explicit(&sq->retired, retired, memory_order_release);
+        worker->completions[i] = retired;
     }
     return true;
 }
@@ -936,7 +898,7 @@ static void record_requester_failure(const struct write_worker *worker, uint32_t
     fprintf(stderr, "QP %06x WRITE failed after %u retries (%u/%u packets acknowledged)\n",
             requester->qp.local_qpn, requester->retries, requester->acked, requester->total);
     uint32_t write = worker->acknowledged_writes[index];
-    if (!worker->run->native || write >= worker->posted[index])
+    if (write >= worker->posted[index])
         return;
 
     static const uint8_t status[] = {
@@ -949,9 +911,10 @@ static void record_requester_failure(const struct write_worker *worker, uint32_t
     sq->status[write % ROCE_NATIVE_QUEUE_DEPTH] = status[requester->failure];
 }
 
-static bool all_native_writes_retired(const struct write_worker *worker)
+static bool worker_can_finish(const struct write_worker *worker)
 {
-    if (worker->run->native)
+    /* Stock mlx5 releases the last unsignaled burst when the port stops. */
+    if (worker->run->sender && !worker->run->options->retire_tail_on_stop)
         for (uint32_t i = 0; i < worker->qps; ++i)
             if (worker->completions[i] != worker->run->options->writes)
                 return false;
@@ -995,7 +958,7 @@ static bool poll_worker(struct write_worker *worker, uint64_t now)
     struct write_run *run = worker->run;
     if (run->sender && worker->finished)
         return true;
-    if (!admit_writes(worker) || !admit_native_writes(worker, now)) {
+    if (run->sender && !admit_native_writes(worker, now)) {
         fprintf(stderr, "application work rejected on worker %u\n", worker->queue);
         return false;
     }
@@ -1005,7 +968,7 @@ static bool poll_worker(struct write_worker *worker, uint64_t now)
     if (run->options->app_session && !run->options->session_bulk && session_stalled(worker, now))
         return false;
     if ((!run->options->app_session || run->options->session_bulk) && received && worker->completed == worker->qps &&
-        !worker->finished && all_native_writes_retired(worker)) {
+        !worker->finished && worker_can_finish(worker)) {
         worker->finished = true;
         if (run->options->report_bandwidth)
             worker->finished_ns = roce_now_ns();
@@ -1032,13 +995,11 @@ static bool poll_worker(struct write_worker *worker, uint64_t now)
     for (uint32_t i = 0; i < worker->qps; ++i) {
         uint32_t next = worker->next;
         struct roce_requester *requester = &worker->states[next].requester;
-        uint32_t posted_packets = run->work ?
-            worker->posted[next] * requester->packets_per_write : requester->total;
+        uint32_t posted_packets = requester->total;
         if (worker->latency_ns && requester->acked < requester->total) {
             /* Permit all packets of the current WRITE, then wait for its final ACK. */
-            uint32_t next_write_end = (1 + requester->acked / requester->packets_per_write) *
-                                      requester->packets_per_write;
-            posted_packets = RTE_MIN(posted_packets, next_write_end);
+            const struct native_write *writes = run->native_writes[worker->first_qp + next];
+            posted_packets = writes[worker->acknowledged_writes[next] % ROCE_NATIVE_QUEUE_DEPTH].end_packet;
         }
         if (++worker->next == worker->qps)
             worker->next = 0;
@@ -1103,11 +1064,14 @@ static bool wait_for_completion(int fd, struct write_worker *main_worker, uint64
     bool session = run->options->app_session;
     bool bulk = run->options->session_bulk;
     bool closing = false;
+    bool submitted = !run->sender || run->application_socket >= 0;
     uint32_t final_heads[ROCE_LAB_MAX_QPS] = {0};
     uint64_t last_progress = 0;
     uint64_t control_poll = started;
     uint64_t deadline = session && !bulk ? UINT64_MAX : started + write_timeout_ns;
     for (uint64_t now = started; now < deadline; now = roce_now_ns()) {
+        if (!submitted && !roce_app_refill_batch(run->native, &submitted))
+            return false;
         if (!poll_worker(main_worker, now) ||
             atomic_load_explicit(&run->failed, memory_order_relaxed))
             return false;
@@ -1262,17 +1226,16 @@ static int run(int fd, uint16_t port, struct rte_mempool *pool,
                const struct datapath_options *options, struct tx_memory_ref *tx_refs,
                struct tx_regions *regions, struct roce_cm_port *cm)
 {
+    uint64_t bytes = local->region.size * lab->writes * lab->qps;
     struct write_run run = { .options = options, .pool = pool, .port = port, .sender = lab->sender,
-                             .state = WRITE_WAITING, .work = lab->sender ? application->work : NULL,
-                             .rx_progress = lab->sender ? NULL : application->work,
+                             .state = WRITE_WAITING,
+                             .rx_progress = application->rx_progress,
                              .native = lab->sender ? application->native : NULL,
                              .local_iova = local->region.address, .local_buffer = buffer,
-                             .local_length = lab->app_session ? local->region.size * lab->writes * lab->qps :
-                                                               application->length,
-                             .local_lkey = application->mr.lkey,
+                             .local_length = bytes, .local_lkey = application->mr.lkey,
                              .application_socket = application->socket,
                              .tx_refs = tx_refs, .regions = regions, .cm = cm, .local_mr = &application->mr };
-    if (run.native) {
+    if (run.sender) {
         run.native_writes = rte_zmalloc(NULL, options->qps * sizeof(*run.native_writes), RTE_CACHE_LINE_SIZE);
         if (!run.native_writes) {
             fprintf(stderr, "could not allocate native WRITEs\n");
@@ -1350,10 +1313,8 @@ stop_workers:
             for (uint32_t j = 0; j < workers[i].qps; ++j)
                 roce_responder_release_target(&workers[i].states[j].responder);
 
-    if (!result) {
-        uint64_t bytes = local->region.size * options->writes * options->qps;
+    if (!result)
         result = !verify_result(fd, application->socket, workers, started, buffer, bytes);
-    }
     if (result)
         fprintf(stderr, "WRITE or verification exchange did not complete\n");
 
@@ -1389,7 +1350,7 @@ static bool parse_datapath_options(int argc, char **argv, bool sender, struct da
                 return false;
             tx_mode = argv[i];
         } else if (strcmp(argv[i], "--verbs-queues") == 0) {
-            options->native_queues = true;
+            options->verbs_queues = true;
         } else if (strcmp(argv[i], "--app-session") == 0) {
             options->app_session = true;
         } else if (strcmp(argv[i], "--app-session-bulk") == 0) {
@@ -1482,9 +1443,11 @@ static bool connect_application(struct roce_app_memory *application, const struc
                                 const struct datapath_options *datapath, const struct roce_lab_offer *local,
                                 const struct roce_lab_offer *peer)
 {
-    bool connected = !datapath->native_queues || application->native ?
-        !datapath->cm_peer.ipv4 || roce_app_connected(application, options) :
-        roce_app_offer_native(application, options, local, peer, true, NULL);
+    bool connected;
+    if (options->sender && !application->native)
+        connected = roce_app_offer_native(application, options, local, peer, application->socket >= 0, NULL);
+    else
+        connected = !datapath->cm_peer.ipv4 || application->socket < 0 || roce_app_connected(application);
     return connected && (!options->sender || !options->multi_mr_targets || options->app_session ||
                          roce_app_send_auxiliary(application, options, peer));
 }
@@ -1513,12 +1476,11 @@ int main(int argc, char **argv)
                         " [--tap-mtu N] [--cm-peer IPV4 MAC] [--rdmacm-socket PATH]\n");
         goto cleanup_eal;
     }
-    if (datapath.app_session && options.sender)
-        datapath.native_queues = true;
+    bool verbs_or_session = datapath.verbs_queues || datapath.app_session;
     if (datapath.report_latency && (!options.sender || !datapath.app_socket ||
                                     !datapath.scatter_gather || datapath.qps != 1 || datapath.workers != 1 ||
                                     (datapath.session_bulk && datapath.app_post_batch != 1) ||
-                                    (datapath.mr_socket && (!datapath.native_queues || datapath.app_post_batch != 1)))) {
+                                    (datapath.mr_socket && (!verbs_or_session || datapath.app_post_batch != 1)))) {
         fprintf(stderr, "--report-latency requires one QP and worker with scatter/gather and serialized WRITEs\n");
         goto cleanup_eal;
     }
@@ -1568,22 +1530,22 @@ int main(int argc, char **argv)
                 ROCE_NATIVE_QUEUE_DEPTH);
         goto cleanup_eal;
     }
-    if (datapath.native_queues && ((!datapath.app_session && !datapath.mr_socket) || !options.sender)) {
+    if (datapath.verbs_queues && ((!datapath.app_session && !datapath.mr_socket) || !options.sender)) {
         fprintf(stderr, "native requester queues require a requester MR socket\n");
         goto cleanup_eal;
     }
-    if (datapath.two_sge_writes && (!datapath.native_queues || options.size < 2)) {
+    if (datapath.two_sge_writes && (!options.sender || !verbs_or_session || options.size < 2)) {
         fprintf(stderr, "two-SGE WRITEs require a native requester and at least two bytes per WRITE\n");
         goto cleanup_eal;
     }
     if (datapath.multi_mr_targets && (!datapath.mr_socket || (!datapath.app_session && datapath.writes < 2) ||
-                                      (options.sender && !datapath.native_queues))) {
+                                      (options.sender && !verbs_or_session))) {
         fprintf(stderr, "multiple targets require application MRs and native requester queues\n");
         goto cleanup_eal;
     }
     if (datapath.rdmacm_socket &&
         (!datapath.app_socket || !datapath.mr_socket || !datapath.cm_peer.ipv4 ||
-         (options.sender && !datapath.native_queues) ||
+         (options.sender && !datapath.verbs_queues) ||
          strcmp(datapath.rdmacm_socket, datapath.app_socket) == 0 ||
          strcmp(datapath.rdmacm_socket, datapath.mr_socket) == 0)) {
         fprintf(stderr, "librdmacm needs separate app, MR and CM sockets, and native queues on the requester\n");
@@ -1670,8 +1632,7 @@ int main(int argc, char **argv)
     struct roce_mr_server *registrations = NULL;
     void *mlx5_pmd = NULL;
     uint8_t *buffer = datapath.app_socket ? NULL : malloc((size_t)bytes);
-    uint32_t tx_ref_count = datapath.scatter_gather ?
-        (datapath.native_queues ? options.qps * ROCE_NATIVE_QUEUE_DEPTH : options.workers) : 0;
+    uint32_t tx_ref_count = datapath.scatter_gather ? options.qps * ROCE_NATIVE_QUEUE_DEPTH : 0;
     struct tx_memory_ref *tx_refs = tx_ref_count ?
         rte_zmalloc(NULL, tx_ref_count * sizeof(*tx_refs), RTE_CACHE_LINE_SIZE) : NULL;
     if (!pool || (!datapath.app_socket && !buffer) || (tx_ref_count && !tx_refs)) {
@@ -1714,7 +1675,8 @@ int main(int argc, char **argv)
         report_dpdk_rx(port, pool, (uint16_t)options.workers);
     bool in_band = datapath.cm_peer.ipv4 != 0;
     bool serialized_latency = datapath.report_latency && datapath.app_post_batch == 1;
-    bool burst_completions = dma_gather && (datapath.native_queues || serialized_latency);
+    bool burst_completions = dma_gather && (verbs_or_session || serialized_latency);
+    datapath.retire_tail_on_stop = dma_gather && !burst_completions;
     if (dma_gather && (datapath.mr_socket || burst_completions)) {
         /* Use the same PMD instance that owns the port and its protection domain. */
         mlx5_pmd = dlopen("librte_net_mlx5.so.24", RTLD_NOW | RTLD_NOLOAD);
@@ -1746,7 +1708,6 @@ int main(int argc, char **argv)
                 goto cleanup_port;
             }
         }
-        datapath.tx_burst_completions = true;
         if (datapath.report_bandwidth)
             fprintf(stderr, "DPDK_TX_BURST_COMPLETION queues=%u\n", options.workers);
     }
@@ -1763,14 +1724,13 @@ int main(int argc, char **argv)
     }
     if (datapath.app_socket) {
         uint32_t post_batch = datapath.app_post_batch ? RTE_MIN(datapath.app_post_batch, options.writes) : options.writes;
-        if (datapath.native_queues)
-            post_batch = RTE_MIN(post_batch, roce_native_queue_capacity(options.writes));
+        post_batch = RTE_MIN(post_batch, roce_native_queue_capacity(options.writes));
         const struct roce_app_config configuration = {
             .registrations = registrations,
             .post_batch = post_batch,
             .dma_writable = dma_gather,
             .in_band_cm = in_band, .scatter_gather = datapath.scatter_gather,
-            .native_queues = datapath.native_queues, .two_sge_writes = datapath.two_sge_writes,
+            .verbs_queues = datapath.verbs_queues, .two_sge_writes = datapath.two_sge_writes,
             .multi_mr_writes = datapath.multi_mr_writes,
             .rdmacm = cma != NULL,
         };
@@ -1873,7 +1833,7 @@ int main(int argc, char **argv)
                 roce_cma_service_event(cma, ROCE_CMA_CONNECT_ERROR,
                                        cm.session.phase == ROCE_CM_FAILED ? ETIMEDOUT : EPROTO, NULL, 0);
         }
-    } else if (application.socket >= 0 && !connect_application(&application, &options, &datapath, &local, &peer)) {
+    } else if (!connect_application(&application, &options, &datapath, &local, &peer)) {
         perror("application establishment");
     } else {
         if (in_band)
@@ -1968,10 +1928,9 @@ cleanup_buffers:
         roce_cma_service_close(cma);
     if (mlx5_pmd)
         dlclose(mlx5_pmd);
-    if (application.socket >= 0)
-        roce_app_detach(&application);
-    else
+    if (application.socket < 0)
         free(buffer);
+    roce_app_detach(&application);
     if (registrations) {
         int error = roce_mr_server_stop(registrations);
         if (error) {
