@@ -118,7 +118,7 @@ def pool_for(host, case):
     return bw.PoolService(host, f"ocs-roce-bw-{profile}-pool.service")
 
 
-def preflight(commands, case_pairs):
+def preflight(commands, case_pairs, sockets):
     hosts = {endpoint.host for pairs in case_pairs.values() for pair in pairs for endpoint in pair}
     for host in sorted(hosts):
         bw.require_idle(commands, host)
@@ -157,7 +157,13 @@ def preflight(commands, case_pairs):
                     pool = pool_for(endpoint.host, case)
                     bw.require(pool.unit in live["BindsTo"].split(), f"{endpoint.label}: missing hugepage pool")
                     bw.verify_service_access(commands, pool)
-        print(f"{case}: preflight passed, including the translated READ worker commands", flush=True)
+        with ring.control_tunnels(commands, sockets, pairs, hosts=HOSTS):
+            # Check the receiver bind while every SSH forwarding listener is active.
+            for _, receiver in pairs:
+                commands.run(receiver.host, "python3", "-c",
+                             "import socket, sys; socket.create_server(('127.0.0.1', int(sys.argv[1]))).close()",
+                             receiver.port)
+        print(f"{case}: preflight passed, including the READ commands and control ports", flush=True)
 
 
 def stage_hosts(commands, case_pairs, output):
@@ -323,7 +329,7 @@ def main():
         sockets = Path(directory)
         commands = bw.Commands(sockets)
         case_pairs = {case: endpoint_pairs(case) for case in cases}
-        preflight(commands, case_pairs)
+        preflight(commands, case_pairs, sockets)
         if args.check:
             return
         args.output.mkdir(parents=True)

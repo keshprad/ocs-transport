@@ -168,13 +168,22 @@ def edge_name(tx, rx):
 
 @contextmanager
 def control_tunnels(commands, socket_dir, edges=None, *, hosts=None):
-    # The 02→01 loopback connection traverses both management sessions via 04.
-    edges = EDGES if edges is None else edges
+    edges = tuple(EDGES if edges is None else edges)
     hosts = HOSTS if hosts is None else hosts
     controller = hosts[0]
     sessions = {host: [] for host in hosts[1:]}
-    for tx, rx in edges:
-        hub_port = rx.port if rx.host == controller else tx.port
+    relay_ports = []
+    for index, (tx, rx) in enumerate(edges):
+        if tx.host == controller:
+            hub_port = tx.port
+        elif rx.host == controller:
+            hub_port = rx.port
+        else:
+            # The four-Spark WRITE controller uses a dedicated relay port for
+            # each remote-to-remote edge. The requester's port can also be an
+            # unrelated receiver's service port on the controller.
+            hub_port = 32680 + index
+            relay_ports.append(hub_port)
         if tx.host != controller:
             sessions[tx.host].extend(("-R", f"{LOOPBACK}:{tx.port}:{LOOPBACK}:{hub_port}"))
         if rx.host != controller:
@@ -194,9 +203,9 @@ def control_tunnels(commands, socket_dir, edges=None, *, hosts=None):
                 stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=15,
             )
             require(result.returncode == 0, f"{host}: could not open ring tunnel: {result.stderr.strip()}")
-        for tx, rx in edges:
-            if controller not in (tx.host, rx.host):
-                verify_loopback_listener(commands, controller, tx.port)
+        for port in relay_ports:
+            verify_loopback_listener(commands, controller, port)
+        for tx, _ in edges:
             verify_loopback_listener(commands, tx.host, tx.port)
         yield
     except subprocess.TimeoutExpired as error:
