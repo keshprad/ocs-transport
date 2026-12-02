@@ -436,6 +436,7 @@ bool roce_app_offer_native(struct roce_app_memory *memory, const struct roce_lab
     for (uint32_t i = 0; valid && i < config.qps; ++i) {
         struct roce_native_sq *sq = &work->qps[i];
         atomic_init(&sq->posted, 0);
+        sq->supports_flush = 1;
         atomic_init(&sq->admitted, 0);
         atomic_init(&sq->acknowledged, 0);
         atomic_init(&sq->retired, 0);
@@ -472,11 +473,11 @@ static bool finish_native(struct roce_native_work *work, const struct roce_lab_o
         uint32_t posted = roce_native_posted_count(head);
         uint32_t acknowledged = atomic_load_explicit(&sq->acknowledged, memory_order_relaxed);
         uint32_t retired = atomic_load_explicit(&sq->retired, memory_order_relaxed);
-        if (posted > roce_native_write_limit(&work->config) || retired > posted ||
+        if (posted > roce_native_write_limit(&work->config) || retired > posted || acknowledged > posted ||
             posted - retired > ROCE_NATIVE_QUEUE_DEPTH ||
-            (success && acknowledged != posted) ||
             (success && options->app_session && retired != posted) ||
-            (success && (!options->app_session || options->session_bulk) && posted != options->writes)) {
+            (success && (!options->app_session || options->session_bulk) &&
+             (posted != options->writes || acknowledged != posted))) {
             valid = false;
             continue;
         }

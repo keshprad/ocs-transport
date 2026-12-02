@@ -60,6 +60,13 @@ completion. To confirm successful unsignaled work before reusing a buffer,
 poll a later successful completion from the same send queue. QP destruction
 can discard a remaining suffix of fully retired, successful unsignaled WRs.
 
+Moving a requester QP to `IBV_QPS_ERR` stops admission and retransmission
+on that QP. Polling preserves prior completions and returns
+`IBV_WC_WR_FLUSH_ERR` for outstanding WRITEs in posting order, including
+unsignaled WRITEs. In-flight DMA releases its source references before the
+completion becomes visible. With an older worker, moving a QP to ERR with
+outstanding WRITEs returns `EOPNOTSUPP`.
+
 The provider uses libibverbs private ABI 34, the ABI of rdma-core v50
 on both tested Sparks. Build the `ibverbs` target from the official
 rdma-core v50.0 source to generate the private headers. The provider

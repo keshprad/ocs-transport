@@ -73,6 +73,7 @@ struct roce_verbs_qp {
     struct roce_verbs_mr *region;
     uint32_t index;
     uint32_t reaped;
+    uint32_t flush_from; /* First unclaimed WR to flush locally after worker retirement. */
     bool signaled[ROCE_NATIVE_QUEUE_DEPTH];
     struct roce_verbs_mr *sources[ROCE_NATIVE_QUEUE_DEPTH][ROCE_NATIVE_MAX_SEND_SGES];
 };
@@ -645,6 +646,7 @@ static struct ibv_qp *create_qp(struct ibv_pd *pd, struct ibv_qp_init_attr *attr
     if (!qp)
         return NULL;
     qp->init = *attr;
+    qp->flush_from = UINT32_MAX;
     qp->attributes = (struct ibv_qp_attr) { .qp_state = IBV_QPS_RESET, .cap = attr->cap };
     struct ibv_qp *ibv = &qp->verbs.qp;
     *ibv = (struct ibv_qp) {
@@ -707,6 +709,8 @@ static bool reap_unsignaled_tail(struct roce_verbs_qp *qp, struct roce_verbs_cq 
     uint32_t posted = roce_native_posted_count(atomic_load_explicit(&sq->posted, memory_order_relaxed));
     if (posted == qp->reaped)
         return true;
+    if (posted > qp->flush_from)
+        return false;
     if (posted < qp->reaped || atomic_load_explicit(&sq->retired, memory_order_acquire) != posted)
         return false;
     for (uint32_t i = qp->reaped; i < posted; ++i)
@@ -829,10 +833,25 @@ static int change_qp_state(struct roce_verbs_qp *qp, const struct ibv_qp_attr *a
         current->retry_cnt = attr->retry_cnt;
         current->rnr_retry = attr->rnr_retry;
         break;
-    case IBV_QPS_ERR:
+    case IBV_QPS_ERR: {
         if (mask != IBV_QP_STATE)
             return EINVAL;
+        struct roce_native_sq *sq = qp_sq(qp);
+        if (current->qp_state == IBV_QPS_ERR || !sq || (config->flags & ROCE_NATIVE_QUEUE_RECEIVE_ONLY))
+            break;
+        uint32_t posted = roce_native_posted_count(atomic_load_explicit(&sq->posted, memory_order_relaxed));
+        uint32_t retired = atomic_load_explicit(&sq->retired, memory_order_acquire);
+        if (!sq->supports_flush) {
+            if (retired != posted)
+                return EOPNOTSUPP;
+            break;
+        }
+        /* A racing admission either owns the batch and its DMA, or cannot touch it. */
+        uint32_t claimed = atomic_fetch_or_explicit(&sq->admitted, ROCE_NATIVE_ADMISSION_STOPPED,
+                                                    memory_order_acq_rel);
+        qp->flush_from = claimed > retired ? claimed : retired;
         break;
+    }
     default:
         return EOPNOTSUPP;
     }
@@ -1038,14 +1057,19 @@ static int poll_sender(struct roce_verbs_qp *qp, int count, struct ibv_wc *wc)
         return 0;
     uint32_t retired = atomic_load_explicit(&sq->retired, memory_order_acquire);
     uint32_t posted = roce_native_posted_count(atomic_load_explicit(&sq->posted, memory_order_relaxed));
-    if (retired < qp->reaped || retired > posted)
+    if (retired > posted)
+        return -EIO;
+    if (retired >= qp->flush_from)
+        retired = posted;
+    if (retired < qp->reaped)
         return -EIO;
 
     int done = 0;
     bool multi_mr = provider_context(qp->verbs.qp.context)->config.flags & ROCE_NATIVE_QUEUE_MULTI_MR;
     while (qp->reaped < retired) {
         uint32_t index = qp->reaped % ROCE_NATIVE_QUEUE_DEPTH;
-        bool visible = visible_completion(qp, sq, index);
+        bool flushed = qp->reaped >= qp->flush_from;
+        bool visible = flushed || visible_completion(qp, sq, index);
         if (visible && done == count)
             break;
         if (multi_mr)
@@ -1053,7 +1077,7 @@ static int poll_sender(struct roce_verbs_qp *qp, int count, struct ibv_wc *wc)
         ++qp->reaped;
         if (!visible)
             continue;
-        enum ibv_wc_status status = completion_status(sq->status[index]);
+        enum ibv_wc_status status = flushed ? IBV_WC_WR_FLUSH_ERR : completion_status(sq->status[index]);
         wc[done++] = (struct ibv_wc) {
             .wr_id = sq->entries[index].wr_id, .status = status, .opcode = IBV_WC_RDMA_WRITE,
             .qp_num = qp->verbs.qp.qp_num, .byte_len = status == IBV_WC_SUCCESS ? sq->entries[index].length : 0,

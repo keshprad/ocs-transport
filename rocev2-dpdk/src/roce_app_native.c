@@ -339,11 +339,13 @@ static void abort_native_qp(struct native_qp *state, uint64_t deadline)
     struct ibv_qp_attr attr = { .qp_state = IBV_QPS_ERR };
     ibv_modify_qp(state->resources.qp, &attr, IBV_QP_STATE);
     uint32_t posted = roce_native_posted_count(atomic_load_explicit(&state->shared->posted, memory_order_acquire));
+    uint32_t admitted = atomic_load_explicit(&state->shared->admitted, memory_order_acquire);
+    uint32_t owned = admitted & ROCE_NATIVE_ADMISSION_STOPPED ? admitted & ~ROCE_NATIVE_ADMISSION_STOPPED : posted;
     while (posted && roce_now_ns() < deadline) {
         uint32_t retired = atomic_load_explicit(&state->shared->retired, memory_order_acquire);
         struct ibv_wc discarded[NATIVE_COMPLETION_BATCH];
         int completed = ibv_poll_cq(state->resources.cq, NATIVE_COMPLETION_BATCH, discarded);
-        if (completed < 0 || (!completed && retired == posted))
+        if (completed < 0 || (!completed && retired >= owned))
             break;
         if (!completed)
             usleep(1000);
@@ -452,8 +454,13 @@ bool roce_app_run_native(struct ibv_pd *pd, const struct ibv_mr *second_mr, cons
         error = submit_writes(&run, queues);
     if (!error && session_bulk && !roce_lab_send(app_socket, 'D'))
         error = errno ? errno : EIO;
-    if (!error && submitted)
-        error = submitted(context);
+    if (!error && submitted) {
+        /* rdma_disconnect moves a CM-owned QP to ERR. Drain every WRITE first. */
+        for (uint32_t i = 0; !error && i < run.config.qps; ++i)
+            error = poll_completions(&queues[i], run.config.writes, true, 0);
+        if (!error)
+            error = submitted(context);
+    }
     if (!error)
         error = finish_writes(&run, queues);
     if (error)

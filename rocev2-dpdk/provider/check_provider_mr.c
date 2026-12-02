@@ -137,6 +137,8 @@ static struct roce_native_work *map_test_work(const struct roce_native_queue_con
     struct roce_native_work *work = mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_SHARED, *fd, 0);
     assert(work != MAP_FAILED);
     work->config = *config;
+    for (uint32_t i = 0; i < config->qps; ++i)
+        work->qps[i].supports_flush = 1;
     assert(roce_doorbell_init(&work->doorbells[0]));
     assert(!fcntl(*fd, F_ADD_SEALS, F_SEAL_GROW | F_SEAL_SHRINK | F_SEAL_SEAL));
     return work;
@@ -388,6 +390,15 @@ static void check_shared_cq(void *buffer, size_t length, uint64_t iova)
     struct ibv_wc wc[2];
     assert(!ibv_poll_cq(send_cq, 2, wc));
 
+    /* The worker owns the first unsignaled WRITE. ERR must wait for its DMA,
+     * then deliver the unclaimed second WRITE in order without waiting for an ACK. */
+    atomic_store(&work->qps[1].admitted, 1);
+    struct ibv_qp_attr err = { .qp_state = IBV_QPS_ERR };
+    assert(!ibv_modify_qp(qps[1], &err, IBV_QP_STATE));
+    assert(!ibv_modify_qp(qps[1], &err, IBV_QP_STATE));
+    assert(ibv_post_send(qps[1], &writes[1][2], &bad) == EINVAL && bad == &writes[1][2]);
+    assert(!ibv_poll_cq(send_cq, 2, wc));
+
     /* Reclaim a successful unsignaled prefix while returning zero WCs. */
     atomic_store_explicit(&work->qps[0].retired, 1, memory_order_release);
     assert(!ibv_poll_cq(send_cq, 1, wc));
@@ -397,8 +408,7 @@ static void check_shared_cq(void *buffer, size_t length, uint64_t iova)
 
     atomic_store_explicit(&work->qps[0].retired, 2, memory_order_release);
     work->qps[1].status[0] = ROCE_NATIVE_WC_REMOTE_ACCESS;
-    work->qps[1].status[1] = ROCE_NATIVE_WC_FLUSHED;
-    atomic_store_explicit(&work->qps[1].retired, 2, memory_order_release);
+    atomic_store_explicit(&work->qps[1].retired, 1, memory_order_release);
     assert(ibv_destroy_qp(qps[1]) == EBUSY);
     assert(ibv_poll_cq(send_cq, 1, wc) == 1);
     check_wc(&wc[0], qps[0], 2, IBV_WC_SUCCESS);
@@ -436,9 +446,11 @@ static void check_shared_cq(void *buffer, size_t length, uint64_t iova)
     writes[0][2].next = NULL;
     assert(!ibv_post_send(next_qp, &writes[0][2], &bad) && !bad);
     assert(atomic_load(&work->qps[0].posted) == 3 && atomic_load(&next->qps[0].posted) == 1);
-    atomic_store_explicit(&next->qps[0].retired, 1, memory_order_release);
+    /* No worker has claimed this WR, so ERR can flush it immediately. */
+    assert(!ibv_modify_qp(next_qp, &err, IBV_QP_STATE));
     assert(ibv_poll_cq(send_cq, 1, wc) == 1);
-    check_wc(&wc[0], next_qp, 3, IBV_WC_SUCCESS);
+    check_wc(&wc[0], next_qp, 3, IBV_WC_WR_FLUSH_ERR);
+    assert(!ibv_poll_cq(send_cq, 1, wc));
     assert(!ibv_destroy_qp(next_qp));
     assert(roce_native_bind_work(context, next_fd) == EBUSY);
 
@@ -447,9 +459,17 @@ static void check_shared_cq(void *buffer, size_t length, uint64_t iova)
     config.qps = 1;
     int final_fd;
     struct roce_native_work *final = map_test_work(&config, &final_fd);
+    final->qps[0].supports_flush = 0;
     assert(!roce_native_bind_work(context, final_fd));
     struct ibv_qp *final_qp = ibv_create_qp(pd, &next_init);
     assert(final_qp && final_qp->qp_num == config.local_qpn);
+    assert(!roce_native_init_qp(final_qp, false) && !roce_native_connect_qp(final_qp, &config, 0));
+    assert(!ibv_post_send(final_qp, &writes[0][2], &bad));
+    assert(ibv_modify_qp(final_qp, &err, IBV_QP_STATE) == EOPNOTSUPP && final_qp->state == IBV_QPS_RTS);
+    atomic_store_explicit(&final->qps[0].retired, 1, memory_order_release);
+    assert(!ibv_modify_qp(final_qp, &err, IBV_QP_STATE));
+    assert(ibv_poll_cq(send_cq, 1, wc) == 1);
+    check_wc(&wc[0], final_qp, 3, IBV_WC_SUCCESS);
     assert(!ibv_destroy_qp(final_qp) && !ibv_destroy_cq(send_cq) && !ibv_destroy_cq(recv_cq));
     assert(!ibv_dereg_mr(mr) && !ibv_dealloc_pd(pd) && !ibv_close_device(context));
     assert(!munmap(final, sizeof(*final)) && !close(final_fd));

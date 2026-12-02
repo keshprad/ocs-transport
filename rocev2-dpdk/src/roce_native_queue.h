@@ -28,6 +28,7 @@ static inline bool roce_native_valid_queue_flags(uint32_t version, uint32_t flag
 }
 
 #define ROCE_NATIVE_SQ_CLOSED (UINT32_C(1) << 31)
+#define ROCE_NATIVE_ADMISSION_STOPPED (UINT32_C(1) << 31)
 #define ROCE_NATIVE_DOORBELL_OVERFLOW UINT64_C(1)
 
 enum roce_native_wc_status {
@@ -72,12 +73,15 @@ struct roce_native_write {
 
 struct roce_native_sq {
     _Alignas(64) _Atomic uint32_t posted; /* Provider publishes entries. */
-    _Alignas(64) _Atomic uint32_t admitted; /* Worker validated entries. */
+    uint32_t supports_flush; /* Previously padding, zero on older workers. */
+    _Alignas(64) _Atomic uint32_t admitted; /* Worker claims entries before reading their sources. */
     _Atomic uint32_t acknowledged; /* Full WRs acknowledged by the peer. */
     _Atomic uint32_t retired; /* Worker publishes status and completion. */
     struct roce_native_write entries[ROCE_NATIVE_QUEUE_DEPTH];
     uint8_t status[ROCE_NATIVE_QUEUE_DEPTH];
 };
+
+_Static_assert(offsetof(struct roce_native_sq, admitted) == 64, "send queue counters moved");
 
 struct roce_native_work {
     struct roce_native_queue_config config;
