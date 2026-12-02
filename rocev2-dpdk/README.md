@@ -64,6 +64,30 @@ python3 tests/memfd_latency.py memif /tmp/read-latency --read --memfd-app-latenc
 The [READ and WRITE benchmark report](results/read-write/2026-12-02-memif/README.md)
 has the three local comparison figures, trial data, and Spark preflight.
 
+### 64-byte Spark latency comparison
+
+On Spark-04, build the worker, application, provider, and native helper. Run
+the software preflight while the test ports are idle. Run the two scripts
+in order from a terminal that can authenticate sudo on Spark-04 and
+Spark-01. The native script temporarily enables hardware RoCE on the two
+benchmark functions and verifies its restoration on exit.
+
+```sh
+tests/run_spark_verbs_latency.sh read-write --check
+tests/run_spark_verbs_latency.sh read-write
+tests/run_spark_native_latency.sh --read-write
+```
+
+The runs use one 100 Gb/s link at Ethernet MTU 1500. Each profile measures
+five trials per operation, with 100 warm-ups and 1,000 timed completions per
+trial. The software profiles cover copy, scatter/gather, and scatter/gather
+with inlining enabled on both endpoints. The native profile measures
+`ibv_post_send` to completion on hardware. Set `ROCE_LATENCY_RESULT_ROOT`
+to collect both runs under the same directory.
+
+Pass the two run directories and a figure output directory to
+`python3 results/figures/plot_spark_read_write_latency.py`.
+
 ## Application-owned buffers
 
 Append `--app-socket PATH` to the `roce_write` arguments on each

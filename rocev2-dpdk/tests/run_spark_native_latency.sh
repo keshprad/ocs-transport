@@ -1,10 +1,20 @@
 #!/usr/bin/env bash
-# Run one signaled WRITE at a time on Spark-04's right port to Spark-01's left port.
+# Run one signaled operation at a time on Spark-04's right port to Spark-01's left port.
 set -euo pipefail
 [[ $(hostname -s) == spark-7e64 ]] || { echo "Run on Spark-04." >&2; exit 1; }
 here=$(cd -- "$(dirname -- "$0")" && pwd -P)
 base=$(dirname "$here")
-out=${1:-"$base/results/latency/$(date -u +%Y%m%dT%H%M%SZ)-native-spark04-to-01"}
+label=native
+if [[ ${1:-} == --read-write ]]; then
+    label=native-read-write
+    shift
+fi
+if (( $# > 1 )); then
+    echo "Usage: $0 [--read-write] [NEW_OUTPUT_DIRECTORY]" >&2
+    exit 2
+fi
+result_root=${ROCE_LATENCY_RESULT_ROOT:-$base/results/latency}
+out=${1:-"$result_root/$(date -u +%Y%m%dT%H%M%SZ)-$label-spark04-to-01"}
 mkdir -p "$(dirname "$out")"
 mkdir -m 700 "$out"
 out=$(realpath "$out")
@@ -85,31 +95,49 @@ print_command() {
     printf -v quoted '%q ' "$@"
     printf '%s\n' "${quoted% }"
 }
-for side in rx tx; do
-    read -r address device gid < <(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d["address"], d["device"], d["gid_index"])' "$out/$side-endpoint.json")
-    args=("$side" 64 127.0.0.1 "$port" "$address" 1024 "$device" 1 "$gid" --completion-latency 1100)
-    if [[ $side == rx ]]; then
-        cmd=(timeout 65 taskset -c 10 "$stage/roce_verbs_write" "${args[@]}")
-        print_command "${cmd[@]}" > "$out/rx-command.txt"
-        "${remote[@]}" "${cmd[@]}" >"$out/rx.log" 2>"$out/rx.stderr" &
-        receiver=$!
-        for ((i=0; i<100; i++)); do
-            grep -qx 'control listener ready' "$out/rx.log" && break
-            kill -0 "$receiver" || { cat "$out/rx.stderr" >&2; exit 1; }
-            sleep .1
+trial() {
+    local operation=$1 trial_out=$2 side address device gid receiver i
+    local -a args cmd
+    for side in rx tx; do
+        read -r address device gid < <(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d["address"], d["device"], d["gid_index"])' "$out/$side-endpoint.json")
+        args=("$side" 64 127.0.0.1 "$port" "$address" 1024 "$device" 1 "$gid" --completion-latency 1100)
+        if [[ $operation == read ]]; then args+=(--read); fi
+        if [[ $side == rx ]]; then
+            cmd=(timeout 65 taskset -c 10 "$stage/roce_verbs_write" "${args[@]}")
+            print_command "${cmd[@]}" > "$trial_out/rx-command.txt"
+            "${remote[@]}" "${cmd[@]}" >"$trial_out/rx.log" 2>"$trial_out/rx.stderr" &
+            receiver=$!
+            for ((i=0; i<100; i++)); do
+                grep -qx 'control listener ready' "$trial_out/rx.log" && break
+                kill -0 "$receiver" || { cat "$trial_out/rx.stderr" >&2; exit 1; }
+                sleep .1
+            done
+            grep -qx 'control listener ready' "$trial_out/rx.log"
+        else
+            cmd=(timeout 65 taskset -c 0 "$out/roce_verbs_write" "${args[@]}")
+            print_command "${cmd[@]}" > "$trial_out/tx-command.txt"
+            "${cmd[@]}" >"$trial_out/tx.log" 2>"$trial_out/tx.stderr" || { cat "$trial_out/tx.stderr" >&2; exit 1; }
+        fi
+    done
+    wait "$receiver"
+    python3 "$base/results/figures/plot_write_latency.py" --summarize "$trial_out" --operation "$operation"
+}
+
+if [[ $label == native-read-write ]]; then
+    for round in 01 02 03 04 05; do
+        operations=(write read)
+        if (( round % 2 == 0 )); then operations=(read write); fi
+        for operation in "${operations[@]}"; do
+            trial_out=$out/$round-$operation
+            mkdir "$trial_out"
+            trial "$operation" "$trial_out"
         done
-        grep -qx 'control listener ready' "$out/rx.log"
-    else
-        cmd=(timeout 65 taskset -c 0 "$out/roce_verbs_write" "${args[@]}")
-        print_command "${cmd[@]}" > "$out/tx-command.txt"
-        "${cmd[@]}" >"$out/tx.log" 2>"$out/tx.stderr" || { cat "$out/tx.stderr" >&2; exit 1; }
-    fi
-done
-wait "$receiver"
-grep -qx 'WRITE verified: 70400 bytes in native registered memory' "$out/rx.log"
-python3 "$base/results/figures/plot_write_latency.py" --summarize "$out"
+    done
+else
+    trial write "$out"
+fi
 echo "Hardware samples and verified summaries saved in $out"
-if python3 -c 'import matplotlib' 2>/dev/null; then
+if [[ $label == native ]] && python3 -c 'import matplotlib' 2>/dev/null; then
     python3 "$base/results/figures/plot_write_latency.py" --native "$out" --output "$out"
     echo "Chart saved to $out/write-completion-latency.png"
 fi
