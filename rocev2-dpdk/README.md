@@ -90,6 +90,27 @@ Pass the two run directories and a figure output directory to
 See the [measured Spark comparison](results/read-write/2026-12-02-spark-latency/README.md)
 for the figure and archived trials.
 
+### Spark READ bandwidth
+
+The READ bandwidth runner reuses the installed one- and two-cable DPDK
+profiles and the full-duplex four-Spark ring. Build the worker, application,
+and provider from this checkout. The runner starts from Spark-04, checks
+the stock profiles, and uses temporary systemd overrides to run the new
+binaries. It stages the helper from this checkout. Run the preflight before
+starting the benchmark from a terminal with sudo access to all four hosts.
+
+```sh
+python3 tests/run_spark_read_bandwidth.py /tmp/spark-read-bandwidth --check
+python3 tests/run_spark_read_bandwidth.py /tmp/spark-read-bandwidth --samples 3
+python3 results/figures/plot_spark_read_bandwidth.py /tmp/spark-read-bandwidth /tmp/spark-read-charts
+```
+
+The one-way cases measure payload leaving Spark-04 on one or two cables
+at MTU 1500 and 4200. The ring uses MTU 4200 and inline TX. It reports
+verified payload goodput over the whole trial, with timing bounds from
+the requester start gates. The native and mixed hardware cases need
+their own runs.
+
 ## Application-owned buffers
 
 Append `--app-socket PATH` to the `roce_write` arguments on each

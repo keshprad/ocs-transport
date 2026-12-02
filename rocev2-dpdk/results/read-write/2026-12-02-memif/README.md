@@ -18,6 +18,10 @@ need measurements. [Slide 130](https://docs.google.com/presentation/d/1iqFasaICM
 - Full-duplex workload [PDF](full-duplex-goodput.pdf) · [PNG](full-duplex-goodput.png)
 - Completion latency [PDF](completion-latency.pdf) · [PNG](completion-latency.png)
 
+READ-only previews using the bandwidth layouts from slide 130 are also
+available. [One-way PDF](memif-one-way-read-goodput.pdf) ·
+[Full-duplex PDF](memif-full-duplex-read-goodput.pdf)
+
 Each series interleaved five READ trials with five WRITE trials. The standalone
 copy bandwidth trials used 1 MiB operations, path MTU 1024, 16 QPs and
 16 operations per QP per direction. The rate divides total verified payload
@@ -69,4 +73,6 @@ available, run from the repository root with at least 16 available CPUs.
 ```sh
 python3 rocev2-dpdk/tests/run_memif_read_write.py /tmp/read-write-memif
 python3 rocev2-dpdk/results/figures/plot_memif_read_write.py /tmp/read-write-memif
+python3 rocev2-dpdk/results/figures/plot_spark_read_bandwidth.py \
+  --memif /tmp/read-write-memif/bandwidth.csv /tmp/read-write-memif
 ```
