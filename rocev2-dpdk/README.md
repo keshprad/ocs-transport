@@ -87,6 +87,8 @@ to collect both runs under the same directory.
 
 Pass the two run directories and a figure output directory to
 `python3 results/figures/plot_spark_read_write_latency.py`.
+See the [measured Spark comparison](results/read-write/2026-12-02-spark-latency/README.md)
+for the figure and archived trials.
 
 ## Application-owned buffers
 

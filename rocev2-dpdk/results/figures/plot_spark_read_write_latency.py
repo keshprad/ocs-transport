@@ -29,6 +29,12 @@ def software_trial(directory, trial, operation):
             raise ValueError(f"Unexpected TX profile in {endpoint}")
         role = config["mode"]
         output = (endpoint / f"{role}-worker.log").read_text()
+        driver = (endpoint / f"{role}-worker.stderr").read_text()
+        if ("INLIN (inline data)" in driver) != (inline == 0):
+            raise ValueError(f"mlx5 did not select the requested TX inlining profile in {endpoint}")
+        sends_payload = (role == "tx") == (operation == "write")
+        if ("DMA-BUF region mapped for scatter/gather TX" in output) != (sends_payload and mode != "copy"):
+            raise ValueError(f"Unexpected payload TX mapping in {endpoint}")
         records = re.findall(r"^PORT_STATS .* missed=(\d+) rx_errors=(\d+) tx_errors=(\d+) rx_nombuf=(\d+)$",
                              output, re.M)
         if records != [("0", "0", "0", "0")]:
