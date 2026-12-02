@@ -94,10 +94,11 @@ for the figure and archived trials.
 
 The READ bandwidth runner reuses the installed one- and two-cable DPDK
 profiles and the full-duplex four-Spark ring. Build the worker, application,
-and provider from this checkout. The runner starts from Spark-04, checks
-the stock profiles, and uses temporary systemd overrides to run the new
-binaries. It stages the helper from this checkout. Run the preflight before
-starting the benchmark from a terminal with sudo access to all four hosts.
+and provider from this checkout. The runner starts from Spark-04 and checks
+the stock profiles. It stages the READ executables under the WRITE release
+root in `/opt/ocs-roce-app-bw` and verifies they launch in the service sandbox
+before applying temporary overrides. Run the preflight before starting the
+benchmark from a terminal with sudo access to all four hosts.
 
 ```sh
 python3 tests/run_spark_read_bandwidth.py /tmp/spark-read-bandwidth --check

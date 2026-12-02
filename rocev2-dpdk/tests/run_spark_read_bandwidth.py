@@ -20,7 +20,9 @@ import uuid
 
 import check_spark_bandwidth as bw
 import check_spark_ring_bandwidth as ring
-from spark_read_bandwidth_units import BINARIES, parse_command, read_args, service_command
+from spark_read_bandwidth_units import (
+    BINARIES, IDLE_STATES, RELEASE_ROOT, parse_command, read_args, service_command,
+)
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -120,6 +122,11 @@ def preflight(commands, case_pairs):
     hosts = {endpoint.host for pairs in case_pairs.values() for pair in pairs for endpoint in pair}
     for host in sorted(hosts):
         bw.require_idle(commands, host)
+        bw.verify_deployed_file(commands, host, RELEASE_ROOT)
+        options = commands.run(host, "findmnt", "--noheadings", "--output", "OPTIONS",
+                               "--target", RELEASE_ROOT).strip().split(",")
+        bw.require("noexec" not in options and "rw" in options,
+                   f"{host}: {RELEASE_ROOT} must allow staging and executing the READ binaries")
         commands.run(host, "test", "-c", "/dev/roce_mr")
         bw.require(commands.run(host, "cat", bw.HUGEPAGE_COUNT).strip() == "0",
                    f"{host}: 2 MiB pages are in use")
@@ -128,8 +135,8 @@ def preflight(commands, case_pairs):
             for endpoint in pair:
                 bw.verify_service_access(commands, endpoint)
                 live = commands.properties(endpoint, "LoadState", "ActiveState", "User", "ExecStart", "BindsTo")
-                bw.require((live["LoadState"], live["ActiveState"], live["User"]) ==
-                           ("loaded", "inactive", "ocs-roce-native"), f"{endpoint.label}: unexpected unit state")
+                bw.require(live["LoadState"] == "loaded" and live["ActiveState"] in IDLE_STATES and
+                           live["User"] == "ocs-roce-native", f"{endpoint.label}: unexpected unit state")
                 profile = endpoint.settings
                 argv = parse_command(live["ExecStart"])
                 start = argv.index("--") + 1

@@ -11,10 +11,26 @@ import shutil
 import subprocess
 
 
-RELEASE = Path("/opt/ocs-roce-app-bw/8c5058a-aggregate")
+RELEASE_ROOT = Path("/opt/ocs-roce-app-bw")
+RELEASE = RELEASE_ROOT / "8c5058a-aggregate"
 UNIT_NAME = re.compile(r"ocs-roce-(?:one-way-verbs-(?:same|split)-(?:1500|4200)-[12]|"
                        r"ring-verbs-(?:forward|reverse)-(?:tx|rx))\.service")
 BINARIES = ("roce_write", "roce_app_write", "provider/libroce_dpdk-rdmav34.so")
+IDLE_STATES = ("inactive", "failed")
+
+LAUNCH_PROBE = """
+import ctypes
+from pathlib import Path
+import subprocess
+import sys
+
+worker, app, provider = map(Path, sys.argv[1:])
+subprocess.run([worker, "--help"], stdout=subprocess.DEVNULL, check=True, timeout=8)
+result = subprocess.run([app], capture_output=True, text=True, timeout=8)
+if result.returncode != 1 or not result.stderr.startswith("usage: roce_app_write "):
+    sys.exit(f"Unexpected application launch result ({result.returncode}): {result.stderr}")
+ctypes.CDLL(str(provider))
+"""
 
 
 def systemctl(*args):
@@ -61,6 +77,23 @@ def service_command(argv):
     return " ".join(argv)
 
 
+def check_executable_mount(directory):
+    if os.statvfs(directory).f_flag & os.ST_NOEXEC:
+        raise ValueError(f"benchmark executable directory is on a noexec mount: {directory}")
+
+
+def verify_launch(mounts):
+    # Exercise the installed launcher paths with the same read-only binds and
+    # account as the bandwidth units, without configuring or using a port.
+    subprocess.run((
+        "/usr/bin/systemd-run", "--quiet", "--wait", "--pipe", "--collect", "--service-type=exec",
+        "--uid=ocs-roce-native", "--gid=ocs-roce-native", "--property=NoNewPrivileges=yes",
+        "--property=ProtectHome=yes", "--property=ProtectSystem=strict", "--property=PrivateTmp=yes",
+        f"--property=BindReadOnlyPaths={mounts}", f"--setenv=LD_LIBRARY_PATH={RELEASE / 'lib'}",
+        "/usr/bin/python3", "-I", "-c", LAUNCH_PROBE, *(str(RELEASE / name) for name in BINARIES),
+    ), check=True, timeout=30)
+
+
 def apply(stage, state):
     manifest = json.loads((stage / "units.json").read_text())
     units = manifest["units"]
@@ -68,16 +101,17 @@ def apply(stage, state):
         raise ValueError("unexpected benchmark unit list")
     commands = {}
     for unit, config in units.items():
-        if systemctl("show", "-p", "ActiveState", "--value", unit) != "inactive":
+        if systemctl("show", "-p", "ActiveState", "--value", unit) not in IDLE_STATES:
             raise ValueError(f"{unit} is not idle")
         argv = read_command(unit)
         if len(argv) < 6 or argv[4] not in (str(RELEASE / "run_app"), "/usr/local/libexec/ocs-roce-ring-gather-app"):
             raise ValueError(f"unexpected launcher for {unit}")
         changed = read_args(argv, **config)
         commands[unit] = changed, service_command(changed)
+    check_executable_mount(state.parent)
     state.mkdir(mode=0o755)
-    (state / "units.json").write_text(json.dumps(list(units)))
     try:
+        (state / "units.json").write_text(json.dumps(list(units)))
         for name in BINARIES:
             target = state / name
             target.parent.mkdir(mode=0o755, exist_ok=True)
@@ -86,6 +120,7 @@ def apply(stage, state):
             if hashlib.sha256(target.read_bytes()).hexdigest() != manifest["sha256"][name]:
                 raise ValueError(f"staged benchmark binary changed: {name}")
         mounts = " ".join(f"{state / name}:{RELEASE / name}" for name in BINARIES)
+        verify_launch(mounts)
         for unit, (_, command) in commands.items():
             dropin = Path("/run/systemd/system") / (unit + ".d")
             dropin.mkdir(exist_ok=True)
@@ -99,6 +134,7 @@ def apply(stage, state):
     except BaseException:
         restore(state)
         raise
+    print("READ worker, application, and provider passed the service launch check", flush=True)
 
 
 def restore(state):
@@ -107,7 +143,7 @@ def restore(state):
     for unit in json.loads((state / "units.json").read_text()):
         if not UNIT_NAME.fullmatch(unit):
             raise ValueError(f"unexpected unit {unit}")
-        if systemctl("show", "-p", "ActiveState", "--value", unit) not in ("inactive", "failed"):
+        if systemctl("show", "-p", "ActiveState", "--value", unit) not in IDLE_STATES:
             raise ValueError(f"stop the active benchmark unit before restoring it: {unit}")
         folder = Path("/run/systemd/system") / (unit + ".d")
         (folder / (state.name + ".conf")).unlink(missing_ok=True)
@@ -123,7 +159,7 @@ if __name__ == "__main__":
     args = parser.parse_args()
     if os.geteuid() or not re.fullmatch(r"ocs-read-bw-[a-f0-9]{12}", args.tag):
         parser.error("expected root and a benchmark run tag")
-    state = Path("/run") / args.tag
+    state = RELEASE_ROOT / args.tag
     if args.action == "apply":
         apply(args.stage, state)
     else:
