@@ -1,0 +1,27 @@
+--- a/src/graph/connect.cc
++++ b/src/graph/connect.cc
+@@ -518,6 +518,24 @@
+     comm->collChannels = std::min(comm->collChannels, comm->nChannels);
+   }
+ 
++  {
++    const char* twoWayRing = ncclGetEnv("OCS_NCCL_TWO_WAY_RING");
++    if (twoWayRing && strcmp(twoWayRing, "1") == 0) {
++      if (nranks != 4 || nNodes != 4 || nChannels != 2) {
++        WARN("OCS two-way ring needs four one-rank nodes and exactly two channels");
++        ret = ncclInvalidUsage;
++        goto fail;
++      }
++      // Use channel zero's links in reverse on channel one.
++      for (int r = 0; r < nranks; ++r) {
++        ringPrev[nranks + r] = ringNext[r];
++        ringNext[nranks + r] = ringPrev[r];
++      }
++      comm->channels[1].ring.prev = ringPrev[nranks + comm->rank];
++      comm->channels[1].ring.next = ringNext[nranks + comm->rank];
++    }
++  }
++
+   // Create rings array and check all is fine
+   NCCLCHECKGOTO(ncclBuildRings(nChannels, rings, comm->rank, comm->nRanks, ringPrev, ringNext), ret, fail);
+ 

@@ -13,11 +13,33 @@ For each rank, the runner looks up the next peer's send port and the previous pe
 
 The runner uses NVIDIA's `all_reduce_perf` with FP32 SUM (`-d float -o sum`) across all transports. It uses SSH to assign ranks explicitly, fixes one clockwise NCCL channel with Ring/Simple, and checks the logged send and receive edges. It takes the shared Spark benchmark lock before checking for active jobs and launching ranks. DGX Spark uses host staging for these transfers. [NCCL Tests](https://github.com/NVIDIA/nccl-tests) · [DGX Spark CUDA guide](https://docs.nvidia.com/dgx/dgx-spark-porting-guide/latest/porting/cuda.html#gpudirect-rdma)
 
-Run `bash allreduce/run_spark_nccl.sh BACKEND "$bundle" OUTPUT` on Spark-04. All backends use `$bundle/bin/all_reduce_perf` and save the run configuration and rank logs under `OUTPUT/measurements`. Control and plugin runs load NCCL from `$bundle/lib`. Native RoCEv2 loads the patched NCCL from `$bundle/nccl-direct/lib`. Stage the binary and the selected library at the same paths on all four hosts.
+Run `bash allreduce/run_spark_nccl.sh BACKEND "$bundle" OUTPUT` on Spark-04. Every backend uses `$bundle/bin/all_reduce_perf` and loads the same NCCL from `$bundle/lib`. The runner saves the configuration and rank logs under `OUTPUT/measurements` for each backend.
+
+## Build the shared bundle
+
+Build NCCL 2.30.7 with CUDA 13.0 and apply the [rank-order patch](nccl-two-way-ring.patch). The patch reverses channel 1 when `OCS_NCCL_TWO_WAY_RING=1`. Build the pinned nccl-tests revision for SSH launch (`MPI=0`). Run these commands from the repository root.
+
+```bash
+bundle=$(mktemp -d /tmp/ocs-nccl-ring.XXXXXXXX)
+git clone --depth 1 --branch v2.30.7-1 https://github.com/NVIDIA/nccl.git "$bundle/nccl-src"
+git init "$bundle/nccl-tests"
+git -C "$bundle/nccl-tests" fetch --depth 1 https://github.com/NVIDIA/nccl-tests.git \
+  826b3e67e00e479cba37196806a5e310bf1adb20
+git -C "$bundle/nccl-tests" checkout --detach FETCH_HEAD
+git -C "$bundle/nccl-src" apply "$PWD/allreduce/nccl-two-way-ring.patch"
+make -C "$bundle/nccl-src/src" -j4 lib BUILDDIR="$bundle" \
+  CUDA_HOME=/usr/local/cuda NVCC_GENCODE='-gencode=arch=compute_121,code=sm_121'
+make -C "$bundle/nccl-tests/src" -j2 BUILDDIR="$bundle/nccl-tests/build" MPI=0 \
+  NCCL_HOME="$bundle" CUDA_HOME=/usr/local/cuda \
+  NVCC_GENCODE='-gencode=arch=compute_121,code=sm_121' "$bundle/nccl-tests/build/all_reduce_perf"
+install -D -m 755 "$bundle/nccl-tests/build/all_reduce_perf" "$bundle/bin/all_reduce_perf"
+```
+
+Stage `$bundle/bin/all_reduce_perf` and the shared library and symlinks under `$bundle/lib` at the same paths on all four hosts.
 
 ## Control run
 
-The pinned build uses NCCL 2.28.9 with CUDA 13.0 and nccl-tests commit `826b3e67e00e479cba37196806a5e310bf1adb20`. This revision of the test supports SSH launch without Open MPI. The control uses the stock NCCL library and runs one verified 4 KiB FP32 SUM over management TCP. Its raw logs show the rank and device placement, chosen channel, and correctness check.
+The control runs one verified 4 KiB FP32 SUM over management TCP. Its raw logs show the rank and device placement, chosen channel, and correctness check.
 
 ```bash
 bash allreduce/run_spark_nccl.sh control "$bundle" results/nccl-control
@@ -25,27 +47,9 @@ bash allreduce/run_spark_nccl.sh control "$bundle" results/nccl-control
 
 ## Native RoCEv2
 
-With one GPU per host, the pinned NCCL version's ring graph uses the same local device query for both directions. The directional NIC patch uses the send and receive HCAs that the runner derives from the peer map. It leaves the NCCL CUDA kernels and test program upstream. The runner checks each active RoCEv2 GID and PMTU, the direct route out each TX device, the directional selections, and both correctness columns before writing results. The management interface handles bootstrap. The four data cables carry the IB backend traffic. [Directional NIC patch](nccl-direct-ring.patch) · [Pinned NCCL device selection](https://github.com/NVIDIA/nccl/blob/v2.28.9-1/src/graph/search.cc#L1276-L1292)
+NCCL's subnet-aware routing matches the RoCEv2 GIDs on each cabled /30. The runner checks the active GIDs, PMTU and direct routes before launch. It verifies each rank's TX and RX QPs from the NCCL logs and both correctness columns before writing results. Bootstrap uses the management interface and the four data cables carry the IB backend traffic.
 
-Build the matching NCCL source in a temporary checkout and compile the pinned test with SSH launch support (`MPI=0`). Use the staged bundle if it is already available. A fresh bundle can be built from the repository root as follows.
-
-```bash
-bundle=$(mktemp -d /tmp/ocs-nccl-ring.XXXXXXXX)
-git clone --depth 1 --branch v2.28.9-1 https://github.com/NVIDIA/nccl.git "$bundle/nccl-src"
-git init "$bundle/nccl-tests"
-git -C "$bundle/nccl-tests" fetch --depth 1 https://github.com/NVIDIA/nccl-tests.git \
-  826b3e67e00e479cba37196806a5e310bf1adb20
-git -C "$bundle/nccl-tests" checkout --detach FETCH_HEAD
-git -C "$bundle/nccl-src" apply "$PWD/allreduce/nccl-direct-ring.patch"
-make -C "$bundle/nccl-src/src" -j4 lib BUILDDIR="$bundle/nccl-direct" \
-  CUDA_HOME=/usr/local/cuda NVCC_GENCODE='-gencode=arch=compute_121,code=sm_121'
-make -C "$bundle/nccl-tests/src" -j2 BUILDDIR="$bundle/nccl-tests/build" MPI=0 \
-  NCCL_HOME="$bundle/nccl-direct" CUDA_HOME=/usr/local/cuda \
-  NVCC_GENCODE='-gencode=arch=compute_121,code=sm_121' "$bundle/nccl-tests/build/all_reduce_perf"
-install -D -m 755 "$bundle/nccl-tests/build/all_reduce_perf" "$bundle/bin/all_reduce_perf"
-```
-
-Stage `$bundle/bin/all_reduce_perf` and the resulting shared library and symlinks under `$bundle/nccl-direct/lib` at the same paths on every host. From a Spark-04 terminal, run the port guard and a short hardware check. It uses the established `port_hold.py` from the lab's four-Spark hardware launcher, prompts for sudo on each Spark, and verifies restoration before releasing the benchmark lock.
+Run the port guard and a short hardware check from a Spark-04 terminal. The launcher uses the lab's `port_hold.py`, prompts for sudo on each Spark, and verifies restoration before releasing the benchmark lock.
 
 ```bash
 bash allreduce/run_spark_nccl.sh hardware "$bundle" results/nccl-hardware-smoke \
@@ -58,7 +62,7 @@ Omit the size and repetition options for the 4 KiB to 16 MiB sweep with three tr
 
 The `software` and `memfd` modes use `OCSRoceDpdk` and `OCSMemfd`, respectively. Both register NCCL's host send and receive buffers with the `roce_dpdk0` provider. The NIC reads the send buffer via scatter/gather DMA. Posted receives announce the destination address and remote key over management TCP. The receiving worker places each packet's payload directly into NCCL's buffer. A small separate WRITE carries the tag and actual length. Both modes use eight reusable metadata slots per directed peer link, and completion requires the metadata and all payload stripes.
 
-`OCSRoceDpdk` submits each WRITE using `ibv_post_send()` and polls completions with `ibv_poll_cq()`. `OCSMemfd` publishes the same WRITEs directly to the worker's memfd-backed queue and polls its completion counters. Both use the same receive progress counters and record direct send and receive byte counts on every rank. [WRITE session](../rocev2-dpdk/README.md#reusable-application-write-session) · [NCCL network plugin API](https://github.com/NVIDIA/nccl/blob/v2.28.9-1/ext-net/README.md)
+`OCSRoceDpdk` submits each WRITE using `ibv_post_send()` and polls completions with `ibv_poll_cq()`. `OCSMemfd` publishes the same WRITEs directly to the worker's memfd-backed queue and polls its completion counters. Both use the same receive progress counters and record direct send and receive byte counts on every rank. [WRITE session](../rocev2-dpdk/README.md#reusable-application-write-session) · [NCCL network plugin API](https://github.com/NVIDIA/nccl/blob/v2.30.7-1/plugins/net/README.md)
 
 Build the plugins against the pinned NCCL source, using `NCCL_PLUGIN_DIR` to put both libraries in the bundle.
 
@@ -96,6 +100,37 @@ releasing the shared lock.
 ```bash
 bash allreduce/run_spark_nccl.sh dpdk "$bundle" results/nccl-dpdk-jumbo-smoke \
   --dpdk-sudo --dpdk-jumbo --sizes 4096 67108864 --repetitions 1
+```
+
+### Two-way ring
+
+The launcher selects two channels with `--two-way`. Channel 0 follows the
+cable order and channel 1 reverses it.
+The standard NCCL scheduler can assign short collectives to one channel.
+
+Use `--dpdk-sudo --dpdk-jumbo` for the two-way DPDK runs. Each peer uses the TX
+physical function and an RX virtual function on the same PCIe path. Each of
+the four DPDK workers has four polling threads and 16 QPs. The temporary
+setup restores the ports, VF counts, and hugepage pool at the end.
+
+```bash
+bash allreduce/run_spark_nccl.sh dpdk "$bundle" results/nccl-two-way-dpdk \
+  --two-way --dpdk-sudo --dpdk-jumbo \
+  --sizes 4096 65536 1048576 4194304 16777216 67108864 1073741824 --repetitions 3
+bash allreduce/run_spark_nccl.sh hardware "$bundle" results/nccl-two-way-hardware \
+  --two-way --sizes 4096 65536 1048576 4194304 16777216 67108864 1073741824 --repetitions 3
+```
+
+Use `txqs_min_inline` in `--dpdk-variants` to compare mlx5 TX inlining on the
+same workload. Set it to `0` to enable inlining on every TX and RX worker.
+Set it to `null` to leave the device argument unset for the driver-default
+control. The runner captures the mlx5 TX selection in each worker log.
+
+```json
+[
+  {"name": "driver-default", "txqs_min_inline": null},
+  {"name": "inline", "txqs_min_inline": 0}
+]
 ```
 
 ### Tuning session

@@ -156,7 +156,8 @@ raise SystemExit(f'{name} did not report {wanted}')
 
 
 @contextmanager
-def rank_services(trials, command, stop_rank, trial_timeout, jumbo_ports=None, tuning_seconds=0):
+def rank_services(trials, command, stop_rank, trial_timeout, jumbo_ports=None, tuning_seconds=0,
+                  *, two_way=False, run_directory=None):
     name = f"ocs-nccl-dpdk-{uuid.uuid4().hex[:12]}"
     directory = f"/tmp/{name}"
     unit = f"{name}.service"
@@ -169,6 +170,8 @@ def rank_services(trials, command, stop_rank, trial_timeout, jumbo_ports=None, t
             plans.setdefault(host, []).append(argv)
 
     jumbo_name = f"{name}-jumbo"
+    if run_directory is not None:
+        (run_directory / "run-unit").write_text((jumbo_name if jumbo_ports else name) + "\n")
     jumbo_setup = Path(__file__).with_name("nccl_dpdk_jumbo.py").read_text() if jumbo_ports else None
     with ExitStack() as jumbo_stack, ExitStack() as stack:
         terminal = stack.enter_context(Path("/dev/tty").open("rb"))
@@ -197,6 +200,8 @@ def rank_services(trials, command, stop_rank, trial_timeout, jumbo_ports=None, t
                          "--property=TimeoutStopSec=60", "--property=UMask=0022",
                          "/usr/bin/python3", "-I", "-c", jumbo_setup, directory, jumbo_name, user,
                          *jumbo_ports[host]]
+                if two_way:
+                    jumbo.append("--two-way")
                 subprocess.run([*auth, shlex.join(jumbo)], stdin=terminal, check=True, timeout=90)
                 subprocess.run(command(host, ["python3", "-I", "-c", JUMBO_STATUS, jumbo_name, "ready"]),
                                check=True, timeout=60)

@@ -11,7 +11,7 @@ import subprocess
 from tempfile import NamedTemporaryFile
 import time
 
-from nccl_dpdk_rank import tuning_config
+from nccl_dpdk_rank import BUFFER_MIB, tuning_config
 
 
 def save(directory, name, data, *, exclusive=False):
@@ -136,7 +136,7 @@ def main():
     parser.add_argument("name")
     parser.add_argument("--backend", choices=("software", "memfd"), default="memfd")
     parser.add_argument("--size", type=int, default=64 * 2**20)
-    parser.add_argument("--buffer-mib", type=int, choices=(1, 2, 4, 8, 16), default=4)
+    parser.add_argument("--buffer-mib", type=int, choices=BUFFER_MIB, default=4)
     parser.add_argument("--repetitions", type=int, default=3)
     for key in ("qps", "workers", "send-window", "tx-burst"):
         parser.add_argument(f"--{key}", type=int)

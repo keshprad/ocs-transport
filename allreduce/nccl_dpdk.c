@@ -49,16 +49,33 @@ struct request {
     bool active;
 };
 
+enum { PEER_PREVIOUS, PEER_NEXT, PEER_COUNT };
+
+struct worker_endpoint {
+    const char *app, *mr;
+};
+
+struct peer {
+    struct in_addr address;
+    struct worker_endpoint tx_worker, rx_worker;
+    struct connection *tx;
+    bool receiving;
+};
+
 struct context {
     ncclDebugLogger_t log;
-    struct in_addr local, next, previous;
-    struct connection *tx, *rx;
+    struct in_addr local;
+    struct peer peers[PEER_COUNT];
+    struct connection *receivers[PEER_COUNT];
+    size_t receiver_count, max_receivers;
 };
 
 struct connection {
     struct context *context;
+    struct peer *peer;
     struct roce_app_session *session;
     int listener, control;
+    uint16_t peer_port;
     pthread_t setup;
     bool sender, setup_started, established, closed;
     atomic_bool setup_done;
@@ -78,6 +95,11 @@ static ncclResult_t system_error(struct context *context, const char *operation,
     return ncclSystemError;
 }
 
+static bool endpoint_ready(const struct worker_endpoint *endpoint)
+{
+    return endpoint->app && *endpoint->app && endpoint->mr && *endpoint->mr;
+}
+
 static ncclResult_t init(void **result, uint64_t comm_id, ncclNetCommConfig_v11_t *config,
                          ncclDebugLogger_t log, ncclProfilerCallback_t profiler)
 {
@@ -90,13 +112,25 @@ static ncclResult_t init(void **result, uint64_t comm_id, ncclNetCommConfig_v11_
     const char *local = getenv("OCS_NCCL_LOCAL_IP");
     const char *next = getenv("OCS_NCCL_NEXT_IP");
     const char *previous = getenv("OCS_NCCL_PREVIOUS_IP");
+    struct peer *next_peer = &context->peers[PEER_NEXT];
+    struct peer *previous_peer = &context->peers[PEER_PREVIOUS];
+    next_peer->tx_worker = (struct worker_endpoint){getenv("OCS_NCCL_TX_APP"), getenv("OCS_NCCL_TX_MR")};
+    next_peer->rx_worker = (struct worker_endpoint){getenv("OCS_NCCL_NEXT_RX_APP"), getenv("OCS_NCCL_NEXT_RX_MR")};
+    previous_peer->tx_worker = (struct worker_endpoint){getenv("OCS_NCCL_PREVIOUS_TX_APP"), getenv("OCS_NCCL_PREVIOUS_TX_MR")};
+    previous_peer->rx_worker = (struct worker_endpoint){getenv("OCS_NCCL_RX_APP"), getenv("OCS_NCCL_RX_MR")};
+    bool two_way = next_peer->rx_worker.app || next_peer->rx_worker.mr ||
+                   previous_peer->tx_worker.app || previous_peer->tx_worker.mr;
     if (!local || !next || !previous || inet_pton(AF_INET, local, &context->local) != 1 ||
-        inet_pton(AF_INET, next, &context->next) != 1 ||
-        inet_pton(AF_INET, previous, &context->previous) != 1) {
+        inet_pton(AF_INET, next, &next_peer->address) != 1 ||
+        inet_pton(AF_INET, previous, &previous_peer->address) != 1 ||
+        !endpoint_ready(&next_peer->tx_worker) || !endpoint_ready(&previous_peer->rx_worker) ||
+        (two_way && (!endpoint_ready(&next_peer->rx_worker) || !endpoint_ready(&previous_peer->tx_worker) ||
+                     next_peer->address.s_addr == previous_peer->address.s_addr))) {
         free(context);
         return ncclInvalidUsage;
     }
     context->log = log;
+    context->max_receivers = two_way ? PEER_COUNT : 1;
     *result = context;
     return ncclSuccess;
 }
@@ -113,7 +147,8 @@ static ncclResult_t properties(int dev, ncclNetProperties_v11_t *props)
         return ncclInvalidArgument;
     *props = (ncclNetProperties_v11_t) {
         .name = TRANSPORT, .ptrSupport = NCCL_PTR_HOST, .speed = 100000, .port = 1,
-        .maxComms = 1, .maxRecvs = 1, .maxP2pBytes = MAX_PAYLOAD,
+        .maxComms = getenv("OCS_NCCL_NEXT_RX_APP") ? PEER_COUNT : 1,
+        .maxRecvs = 1, .maxP2pBytes = MAX_PAYLOAD,
         .maxCollBytes = NCCL_MAX_NET_SIZE_BYTES, .maxMultiRequestSize = 1,
         .netDeviceType = NCCL_NET_DEVICE_HOST, .netDeviceVersion = NCCL_NET_DEVICE_INVALID_VERSION,
         .vProps = {.ndevs = 1, .devs = {0}},
@@ -137,9 +172,10 @@ static struct connection *new_connection(struct context *context, bool sender)
 static void *attach_worker(void *argument)
 {
     struct connection *connection = argument;
-    const char *path = getenv(connection->sender ? "OCS_NCCL_TX_APP" : "OCS_NCCL_RX_APP");
-    const char *mr = getenv(connection->sender ? "OCS_NCCL_TX_MR" : "OCS_NCCL_RX_MR");
-    connection->session = roce_app_session_open(path, mr, connection->sender, OCS_NCCL_VERBS, SLOTS, SLOT_SIZE);
+    const struct worker_endpoint *endpoint = connection->sender ? &connection->peer->tx_worker :
+                                                                  &connection->peer->rx_worker;
+    connection->session = roce_app_session_open(endpoint->app, endpoint->mr, connection->sender,
+                                                 OCS_NCCL_VERBS, SLOTS, SLOT_SIZE);
     connection->setup_error = connection->session ? 0 : errno;
     atomic_store_explicit(&connection->setup_done, true, memory_order_release);
     return NULL;
@@ -165,25 +201,38 @@ static int control_socket(void)
     return fd;
 }
 
+static struct peer *find_peer(struct context *context, in_addr_t address, bool sender)
+{
+    for (size_t i = 0; i < PEER_COUNT; ++i) {
+        struct peer *peer = &context->peers[i];
+        const struct worker_endpoint *endpoint = sender ? &peer->tx_worker : &peer->rx_worker;
+        if (peer->address.s_addr == address && endpoint_ready(endpoint))
+            return peer;
+    }
+    return NULL;
+}
+
 static ncclResult_t net_listen(void *opaque, int dev, void *storage, void **listener)
 {
     struct context *context = opaque;
-    if (dev || context->rx)
+    if (dev || context->receiver_count == context->max_receivers)
         return ncclInvalidUsage;
     struct connection *connection = new_connection(context, false);
     if (!connection)
         return ncclSystemError;
-    context->rx = connection;
     connection->listener = control_socket();
     struct sockaddr_in address = { .sin_family = AF_INET, .sin_addr = context->local };
     socklen_t length = sizeof(address);
     int fd = connection->listener;
     if (fd < 0 || bind(fd, (struct sockaddr *)&address, sizeof(address)) || listen(fd, 1) ||
-        getsockname(fd, (struct sockaddr *)&address, &length))
-        return system_error(context, "listen for credits", errno);
-    int error = start_attach(connection);
-    if (error)
-        return system_error(context, "start receive worker attachment", error);
+        getsockname(fd, (struct sockaddr *)&address, &length)) {
+        int error = errno;
+        if (fd >= 0)
+            close(fd);
+        free(connection);
+        return system_error(context, "listen for credits", error);
+    }
+    context->receivers[context->receiver_count++] = connection;
     const struct handle handle = {
         .version = htonl(HANDLE_VERSION), .address = address.sin_addr.s_addr, .port = address.sin_port,
     };
@@ -212,16 +261,20 @@ static ncclResult_t net_connect(void *opaque, int dev, void *storage, void **res
     *result = NULL;
     if (device)
         *device = NULL;
-    if (dev || ntohl(handle.version) != HANDLE_VERSION || !handle.port ||
-        handle.address != context->next.s_addr)
+    if (dev || ntohl(handle.version) != HANDLE_VERSION || !handle.port)
         return ncclInvalidUsage;
 
-    struct connection *connection = context->tx;
+    struct peer *remote = find_peer(context, handle.address, true);
+    if (!remote)
+        return ncclInvalidUsage;
+    struct connection *connection = remote->tx;
     if (!connection) {
         connection = new_connection(context, true);
         if (!connection)
             return ncclSystemError;
-        context->tx = connection;
+        connection->peer = remote;
+        connection->peer_port = handle.port;
+        remote->tx = connection;
         connection->control = control_socket();
         int fd = connection->control;
         struct sockaddr_in source = {.sin_family = AF_INET, .sin_addr = context->local};
@@ -231,6 +284,8 @@ static ncclResult_t net_connect(void *opaque, int dev, void *storage, void **res
             return system_error(context, "bind credit connection", errno);
         if (connect(fd, (struct sockaddr *)&peer, sizeof(peer)) && errno != EINPROGRESS)
             return system_error(context, "connect credit socket", errno);
+    } else if (connection->peer_port != handle.port) {
+        return ncclInvalidUsage;
     }
     if (!connection->established) {
         struct pollfd poll_fd = {.fd = connection->control, .events = POLLOUT};
@@ -260,20 +315,32 @@ static ncclResult_t net_accept(void *listener, void **result, ncclNetDeviceHandl
     if (device)
         *device = NULL;
     if (connection->control < 0) {
-        struct sockaddr_in peer;
-        socklen_t length = sizeof(peer);
-        int fd = accept4(connection->listener, (struct sockaddr *)&peer, &length,
+        struct sockaddr_in address;
+        socklen_t length = sizeof(address);
+        int fd = accept4(connection->listener, (struct sockaddr *)&address, &length,
                          SOCK_CLOEXEC | SOCK_NONBLOCK);
         if (fd < 0)
             return errno == EAGAIN || errno == EINTR ? ncclSuccess :
                    system_error(connection->context, "accept credit connection", errno);
-        connection->control = fd;
-        const int yes = 1;
-        if (peer.sin_addr.s_addr != connection->context->previous.s_addr)
+        struct peer *remote = find_peer(connection->context, address.sin_addr.s_addr, false);
+        if (!remote || remote->receiving) {
+            close(fd);
             return ncclInvalidUsage;
-        if (setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &yes, sizeof(yes)))
-            return system_error(connection->context, "set credit socket options", errno);
-        connection->established = true;
+        }
+        const int yes = 1;
+        if (setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &yes, sizeof(yes))) {
+            int error = errno;
+            close(fd);
+            return system_error(connection->context, "set credit socket options", error);
+        }
+        connection->peer = remote;
+        int error = start_attach(connection);
+        if (error) {
+            close(fd);
+            return system_error(connection->context, "start receive worker attachment", error);
+        }
+        connection->control = fd;
+        remote->receiving = true;
     }
     return connection_ready(connection, result);
 }
@@ -458,8 +525,10 @@ static ncclResult_t test(void *opaque, int *done, int *sizes)
 static ncclResult_t close_listen(void *listener)
 {
     struct connection *connection = listener;
-    close(connection->listener);
-    connection->listener = -1;
+    if (connection->listener >= 0) {
+        close(connection->listener);
+        connection->listener = -1;
+    }
     return ncclSuccess;
 }
 
@@ -470,15 +539,17 @@ static ncclResult_t close_connection(void *opaque)
     connection->closed = !error;
     if (!error && connection->context->log)
         connection->context->log(NCCL_LOG_INFO, NCCL_NET, __FILE__, __LINE__,
-                                 "OCS_DIRECT_%s payload_bytes=%" PRIu64,
-                                 connection->sender ? "SEND" : "RECV", connection->direct_bytes);
+                                 "OCS_DIRECT_%s payload_bytes=%" PRIu64 " peer=%s",
+                                 connection->sender ? "SEND" : "RECV", connection->direct_bytes,
+                                 connection->peer == &connection->context->peers[PEER_NEXT] ? "next" : "previous");
     return error ? system_error(connection->context, "drain WRITE worker", error) : ncclSuccess;
 }
 
 static ncclResult_t finalize(void *opaque)
 {
     struct context *context = opaque;
-    struct connection *connections[] = {context->rx, context->tx};
+    struct connection *connections[] = {context->receivers[0], context->receivers[1],
+                                        context->peers[PEER_PREVIOUS].tx, context->peers[PEER_NEXT].tx};
     ncclResult_t status = ncclSuccess;
     for (size_t i = 0; i < sizeof(connections) / sizeof(connections[0]); ++i) {
         struct connection *connection = connections[i];

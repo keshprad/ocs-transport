@@ -21,8 +21,11 @@ Options:
   --net-name NAME              Registered NCCL transport name for plugin mode.
   --net-plugin PATH            Absolute path to the plugin library for plugin mode.
   --dpdk-send-windows N [...]   Run each DPDK send window under the same lock.
+  --nccl-buffer-mib N [...]     Interleave DPDK trials at each NCCL buffer size.
+  --dpdk-variants JSON         Interleave named DPDK settings from a JSON array.
   --dpdk-jumbo                 Use the tuned jumbo DPDK profile; requires --dpdk-sudo.
   --dpdk-sudo                  Start the OCS DPDK ranks as transient systemd services.
+  --two-way                    Use one clockwise and one counterclockwise NCCL channel.
   --tune-minutes MINUTES       Keep a dpdk session open for sequential tuning jobs.
 EOF
 }

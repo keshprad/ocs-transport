@@ -28,6 +28,7 @@ CMA_CFLAGS = $(shell $(PKG_CONFIG) --cflags librdmacm)
 CMA_LIBS = $(shell $(PKG_CONFIG) --libs librdmacm)
 
 NCCL_PLUGIN_DIR ?= $(CURDIR)/build/nccl
+NCCL_PLUGIN_INCLUDE = $(NCCL_SRC)/plugins/net/example
 NCCL_PLUGIN_SOURCE = ../allreduce/nccl_dpdk.c $(APP) $(CORE) $(LAB)
 NCCL_PLUGIN_HEADERS = $(APP_HEADERS) $(CORE_HEADERS) $(LAB_HEADERS)
 NCCL_PLUGINS = $(NCCL_PLUGIN_DIR)/libnccl-net-ocs-memfd.so $(NCCL_PLUGIN_DIR)/libnccl-net-ocs-verbs.so
@@ -40,11 +41,11 @@ nccl-plugins: $(NCCL_PLUGINS)
 $(NCCL_PLUGIN_DIR)/libnccl-net-ocs-verbs.so: NCCL_VERBS = 1
 $(NCCL_PLUGIN_DIR)/libnccl-net-ocs-memfd.so: NCCL_VERBS = 0
 $(NCCL_PLUGINS): $(NCCL_PLUGIN_SOURCE) $(NCCL_PLUGIN_HEADERS)
-	@test -f "$(NCCL_SRC)/ext-net/example/nccl/net_v11.h" || \
-		{ echo 'Set NCCL_SRC to the NCCL v2.28.9-1 source directory.' >&2; exit 1; }
+	@test -f "$(NCCL_PLUGIN_INCLUDE)/nccl/net_v11.h" || \
+		{ echo 'Set NCCL_SRC to the NCCL v2.30.7-1 source directory.' >&2; exit 1; }
 	mkdir -p "$(NCCL_PLUGIN_DIR)"
 	$(CC) $(CPPFLAGS) $(VERBS_CFLAGS) $(CMA_CFLAGS) $(CFLAGS) $(WARNINGS) \
-		-std=gnu11 -fPIC -fvisibility=hidden -shared -pthread -Isrc -isystem "$(NCCL_SRC)/ext-net/example" \
+		-std=gnu11 -fPIC -fvisibility=hidden -shared -pthread -Isrc -isystem "$(NCCL_PLUGIN_INCLUDE)" \
 		-DOCS_NCCL_VERBS=$(NCCL_VERBS) $(LDFLAGS) -Wl,-z,defs -o $@ $(filter %.c,$^) $(VERBS_LIBS) $(LDLIBS)
 
 roce_write: src/roce_write.c src/roce_cm_dpdk.c src/roce_cm_dpdk.h src/roce_cma_service.c src/roce_cma_service.h \

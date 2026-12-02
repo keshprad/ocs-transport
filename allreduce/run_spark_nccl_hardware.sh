@@ -3,7 +3,7 @@ set -euo pipefail
 umask 077
 
 if (( $# < 2 )); then
-    printf 'Usage: %s STAGED_BUNDLE NEW_OUTPUT_DIR [--sizes BYTES ...] [--repetitions N]\n' "$0" >&2
+    printf 'Usage: %s STAGED_BUNDLE NEW_OUTPUT_DIR [--lock-fd FD] [--two-way] [--sizes BYTES ...] [--repetitions N]\n' "$0" >&2
     exit 2
 fi
 if [[ $(hostname -s) != spark-7e64 ]] || [[ ! -t 0 ]]; then
@@ -22,11 +22,20 @@ script_dir=$(cd -- "$(dirname -- "$0")" && pwd -P)
 guard="${OCS_HW_RING_TOOLS:-$HOME/roce-module-setup/spark04-four-spark-hardware}/port_hold.py"
 test -r "$guard"
 test -x "$bundle/bin/all_reduce_perf"
-test -r "$bundle/nccl-direct/lib/libnccl.so.2"
+test -r "$bundle/lib/libnccl.so.2"
 guard_hash=$(sha256sum "$guard" | cut -d ' ' -f1)
 
 lock_path="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/ocs-hw-four-spark.lock"
-exec 9>>"$lock_path"
+if [[ ${1:-} == --lock-fd ]]; then
+    [[ ${2:-} =~ ^[0-9]+$ && "$lock_path" -ef "/proc/$$/fd/$2" ]] || {
+        printf 'The inherited descriptor must refer to the shared Spark benchmark lock.\n' >&2
+        exit 1
+    }
+    exec 9<&"$2"
+    shift 2
+else
+    exec 9>>"$lock_path"
+fi
 flock -n 9 || { printf 'The Spark benchmark lock is held.\n' >&2; exit 1; }
 mkdir -- "$output"
 scratch=$(mktemp -d /tmp/ocs-hw-ring.XXXXXXXX)
@@ -97,7 +106,7 @@ for i in "${!hosts[@]}"; do
     [[ "$path" =~ ^/tmp/ocs-hw-ring\.[[:alnum:]]{8}$ ]]
     scp -q "${ssh_options[@]}" "$guard" "$host:$path/port_hold.py" 9>&-
     ssh -T "${ssh_options[@]}" "$host" \
-        "test -x '$bundle/bin/all_reduce_perf' && test -r '$bundle/nccl-direct/lib/libnccl.so.2' &&
+        "test -x '$bundle/bin/all_reduce_perf' && test -r '$bundle/lib/libnccl.so.2' &&
          printf '%s  %s\\n' '$guard_hash' '$path/port_hold.py' | sha256sum --check --quiet" </dev/null 9>&-
 done
 
@@ -125,5 +134,5 @@ REMOTE
 done
 
 python3 "$script_dir/nccl_ring.py" "$script_dir/spark-ring.example.json" "$output/measurements" "$@" \
-    --binary "$bundle/bin/all_reduce_perf" --lib-dir "$bundle/nccl-direct/lib" \
+    --binary "$bundle/bin/all_reduce_perf" --lib-dir "$bundle/lib" \
     --transport hardware --lock-fd 9
