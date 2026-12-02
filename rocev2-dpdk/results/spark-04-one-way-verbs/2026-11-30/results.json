@@ -1,0 +1,3466 @@
+{
+  "device": "roce_dpdk0",
+  "tx_mode": "scatter-gather",
+  "kernels": {
+    "spark-04": "7.0.0-1025-nvidia",
+    "spark-03": "7.0.0-1025-nvidia",
+    "spark-01": "7.0.0-1025-nvidia"
+  },
+  "installed_release": "/opt/ocs-roce-app-bw/8c5058a-aggregate",
+  "sha256": {
+    "roce_write": "bcb390549d7d69a0a04f829eb3a28b74d6f228963601f50db7b40aa898e42c5b",
+    "roce_app_write": "ac24500cbf6bedecf3e83d62fc0db1889a463eedd54d4e2ddd87c97753cd5e78",
+    "run_app": "50e856debf64e5ed49aedddfc62d70a840ba6b8739898f02f0459d0b9312b698",
+    "provider/libroce_dpdk-rdmav34.so": "ea6191914507aba007a6aedd38745ffe98445d57daa84c02848fcd1b95b7ae91",
+    "lib/librte_common_mlx5.so.24": "24cf2a09a2df841bda11d95746770a6249587475c6b51be69943add684aacf4f",
+    "lib/librte_net_mlx5.so.24": "731eeb39bf9cdfc603dbcf81f82e403383b1154f51e27c4dd76a4b23d4650ea7"
+  },
+  "cases": {
+    "same-1500": {
+      "ethernet_mtu": 1500,
+      "roce_pmtu": 1024,
+      "packet_pool_page_bytes": 4096,
+      "trials": [
+        {
+          "release_ns": 143936802993811,
+          "start_ns": 143936803078258,
+          "end_ns": 143939774283183,
+          "elapsed_ns": 2971204925,
+          "start_skew_ns": 624,
+          "overlap_ns": 2966235709,
+          "overlap_fraction": 0.998327541813697,
+          "payload_bytes": 34359738368,
+          "payload_gbps": 92.51395103419196,
+          "tx_retries": 2,
+          "thread_cpu_ns": {
+            "tx": 23742844016,
+            "rx": 23742907808
+          },
+          "rails": {
+            "same-1500-1": {
+              "tx": {
+                "invocation": "c654ae0d32394009869848ab50022ca8",
+                "role": "tx",
+                "payload_bytes": "17179869184",
+                "elapsed_ns": "2971204925",
+                "thread_cpu_ns": "11878557408",
+                "payload_gbps": "46.257",
+                "poll_cores": "3.998",
+                "writes": "1024",
+                "qps": "16",
+                "workers": "4",
+                "start_ns": "143936803078258",
+                "poll_minor_faults": 23,
+                "poll_major_faults": 0,
+                "send_window": "256",
+                "tx_burst": "16",
+                "retries": "2",
+                "worker_pid": 229849,
+                "app_pid": 229872,
+                "memory_setup": {
+                  "attach": {
+                    "bytes": 17179869184,
+                    "elapsed_ns": 10594246863
+                  },
+                  "dma": {
+                    "bytes": 17179869184,
+                    "elapsed_ns": 186848484
+                  },
+                  "prefault": {
+                    "bytes": 17179869184,
+                    "pages": 4194304,
+                    "elapsed_ns": 2745373269
+                  }
+                },
+                "application_transfer": {
+                  "start_ns": 143936544445437,
+                  "elapsed_ns": 19931756978,
+                  "process_cpu_ns": 165820080
+                },
+                "port_stats": {
+                  "rx_packets": 524387,
+                  "tx_packets": 16777315,
+                  "missed": 0,
+                  "rx_errors": 0,
+                  "tx_errors": 0,
+                  "rx_nombuf": 0
+                },
+                "packet_pool": {
+                  "hugepages": false,
+                  "chunks": 1
+                },
+                "rx_modes": [
+                  "Vector Neon",
+                  "Vector Neon",
+                  "Vector Neon",
+                  "Vector Neon"
+                ]
+              },
+              "rx": {
+                "invocation": "b4f5ae37e8f14612b5dae4c2b5c033a6",
+                "role": "rx",
+                "payload_bytes": "17179869184",
+                "elapsed_ns": "2970468045",
+                "thread_cpu_ns": "11881254192",
+                "payload_gbps": "46.268",
+                "poll_cores": "4.000",
+                "writes": "1024",
+                "qps": "16",
+                "workers": "4",
+                "start_ns": "143925793859330",
+                "poll_minor_faults": 7,
+                "poll_major_faults": 0,
+                "worker_pid": 163854,
+                "app_pid": 163880,
+                "memory_setup": {
+                  "attach": {
+                    "bytes": 17179869184,
+                    "elapsed_ns": 10732442881
+                  },
+                  "prefault": {
+                    "bytes": 17179869184,
+                    "pages": 4194304,
+                    "elapsed_ns": 1719430319
+                  }
+                },
+                "application_transfer": {
+                  "start_ns": 143909807843934,
+                  "elapsed_ns": 35626274859,
+                  "process_cpu_ns": 16575679056
+                },
+                "port_stats": {
+                  "rx_packets": 16777315,
+                  "tx_packets": 524387,
+                  "missed": 0,
+                  "rx_errors": 0,
+                  "tx_errors": 0,
+                  "rx_nombuf": 0
+                },
+                "packet_pool": {
+                  "hugepages": false,
+                  "chunks": 1
+                },
+                "rx_modes": [
+                  "Vector Neon",
+                  "Vector Neon",
+                  "Vector Neon",
+                  "Vector Neon"
+                ]
+              }
+            },
+            "same-1500-2": {
+              "tx": {
+                "invocation": "a88c8e39adae4776b5a12d995d564962",
+                "role": "tx",
+                "payload_bytes": "17179869184",
+                "elapsed_ns": "2966235709",
+                "thread_cpu_ns": "11864286608",
+                "payload_gbps": "46.334",
+                "poll_cores": "4.000",
+                "writes": "1024",
+                "qps": "16",
+                "workers": "4",
+                "start_ns": "143936803078882",
+                "poll_minor_faults": 24,
+                "poll_major_faults": 0,
+                "send_window": "256",
+                "tx_burst": "16",
+                "retries": "0",
+                "worker_pid": 229865,
+                "app_pid": 229874,
+                "memory_setup": {
+                  "attach": {
+                    "bytes": 17179869184,
+                    "elapsed_ns": 10582520236
+                  },
+                  "dma": {
+                    "bytes": 17179869184,
+                    "elapsed_ns": 228196645
+                  },
+                  "prefault": {
+                    "bytes": 17179869184,
+                    "pages": 4194304,
+                    "elapsed_ns": 2772529627
+                  }
+                },
+                "application_transfer": {
+                  "start_ns": 143936710343372,
+                  "elapsed_ns": 19771397204,
+                  "process_cpu_ns": 154891232
+                },
+                "port_stats": {
+                  "rx_packets": 524288,
+                  "tx_packets": 16777216,
+                  "missed": 0,
+                  "rx_errors": 0,
+                  "tx_errors": 0,
+                  "rx_nombuf": 0
+                },
+                "packet_pool": {
+                  "hugepages": false,
+                  "chunks": 1
+                },
+                "rx_modes": [
+                  "Vector Neon",
+                  "Vector Neon",
+                  "Vector Neon",
+                  "Vector Neon"
+                ]
+              },
+              "rx": {
+                "invocation": "78596d14ee6c4b8c87af8af74f590ca0",
+                "role": "rx",
+                "payload_bytes": "17179869184",
+                "elapsed_ns": "2965473419",
+                "thread_cpu_ns": "11861653616",
+                "payload_gbps": "46.346",
+                "poll_cores": "4.000",
+                "writes": "1024",
+                "qps": "16",
+                "workers": "4",
+                "start_ns": "143925793881187",
+                "poll_minor_faults": 7,
+                "poll_major_faults": 0,
+                "worker_pid": 163870,
+                "app_pid": 163883,
+                "memory_setup": {
+                  "attach": {
+                    "bytes": 17179869184,
+                    "elapsed_ns": 10715886275
+                  },
+                  "prefault": {
+                    "bytes": 17179869184,
+                    "pages": 4194304,
+                    "elapsed_ns": 1691476357
+                  }
+                },
+                "application_transfer": {
+                  "start_ns": 143909923635155,
+                  "elapsed_ns": 35531659972,
+                  "process_cpu_ns": 16601739264
+                },
+                "port_stats": {
+                  "rx_packets": 16777216,
+                  "tx_packets": 524288,
+                  "missed": 0,
+                  "rx_errors": 0,
+                  "tx_errors": 0,
+                  "rx_nombuf": 0
+                },
+                "packet_pool": {
+                  "hugepages": false,
+                  "chunks": 1
+                },
+                "rx_modes": [
+                  "Vector Neon",
+                  "Vector Neon",
+                  "Vector Neon",
+                  "Vector Neon"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "release_ns": 143986353283042,
+          "start_ns": 143986353367599,
+          "end_ns": 143989323155153,
+          "elapsed_ns": 2969787554,
+          "start_skew_ns": 4320,
+          "overlap_ns": 2969039264,
+          "overlap_fraction": 0.9997480324816527,
+          "payload_bytes": 34359738368,
+          "payload_gbps": 92.55810455996004,
+          "tx_retries": 0,
+          "thread_cpu_ns": {
+            "tx": 23745167584,
+            "rx": 23748816848
+          },
+          "rails": {
+            "same-1500-1": {
+              "tx": {
+                "invocation": "bd990d461128430f86022f01d3ff8245",
+                "role": "tx",
+                "payload_bytes": "17179869184",
+                "elapsed_ns": "2969787554",
+                "thread_cpu_ns": "11875356080",
+                "payload_gbps": "46.279",
+                "poll_cores": "3.999",
+                "writes": "1024",
+                "qps": "16",
+                "workers": "4",
+                "start_ns": "143986353367599",
+                "poll_minor_faults": 24,
+                "poll_major_faults": 0,
+                "send_window": "256",
+                "tx_burst": "16",
+                "retries": "0",
+                "worker_pid": 230777,
+                "app_pid": 230800,
+                "memory_setup": {
+                  "attach": {
+                    "bytes": 17179869184,
+                    "elapsed_ns": 10612436544
+                  },
+                  "dma": {
+                    "bytes": 17179869184,
+                    "elapsed_ns": 246479705
+                  },
+                  "prefault": {
+                    "bytes": 17179869184,
+                    "pages": 4194304,
+                    "elapsed_ns": 2661159867
+                  }
+                },
+                "application_transfer": {
+                  "start_ns": 143986249738697,
+                  "elapsed_ns": 19770008639,
+                  "process_cpu_ns": 156291136
+                },
+                "port_stats": {
+                  "rx_packets": 524288,
+                  "tx_packets": 16777216,
+                  "missed": 0,
+                  "rx_errors": 0,
+                  "tx_errors": 0,
+                  "rx_nombuf": 0
+                },
+                "packet_pool": {
+                  "hugepages": false,
+                  "chunks": 1
+                },
+                "rx_modes": [
+                  "Vector Neon",
+                  "Vector Neon",
+                  "Vector Neon",
+                  "Vector Neon"
+                ]
+              },
+              "rx": {
+                "invocation": "e0453ed38ddb468690b5157954a7502a",
+                "role": "rx",
+                "payload_bytes": "17179869184",
+                "elapsed_ns": "2969077975",
+                "thread_cpu_ns": "11875725712",
+                "payload_gbps": "46.290",
+                "poll_cores": "4.000",
+                "writes": "1024",
+                "qps": "16",
+                "workers": "4",
+                "start_ns": "143975344127361",
+                "poll_minor_faults": 8,
+                "poll_major_faults": 0,
+                "worker_pid": 164679,
+                "app_pid": 164705,
+                "memory_setup": {
+                  "attach": {
+                    "bytes": 17179869184,
+                    "elapsed_ns": 10760699182
+                  },
+                  "prefault": {
+                    "bytes": 17179869184,
+                    "pages": 4194304,
+                    "elapsed_ns": 1721859352
+                  }
+                },
+                "application_transfer": {
+                  "start_ns": 143959368132862,
+                  "elapsed_ns": 35639325854,
+                  "process_cpu_ns": 16596772960
+                },
+                "port_stats": {
+                  "rx_packets": 16777216,
+                  "tx_packets": 524288,
+                  "missed": 0,
+                  "rx_errors": 0,
+                  "tx_errors": 0,
+                  "rx_nombuf": 0
+                },
+                "packet_pool": {
+                  "hugepages": false,
+                  "chunks": 1
+                },
+                "rx_modes": [
+                  "Vector Neon",
+                  "Vector Neon",
+                  "Vector Neon",
+                  "Vector Neon"
+                ]
+              }
+            },
+            "same-1500-2": {
+              "tx": {
+                "invocation": "4974785a8d044e009584a87b846fde83",
+                "role": "tx",
+                "payload_bytes": "17179869184",
+                "elapsed_ns": "2969039264",
+                "thread_cpu_ns": "11869811504",
+                "payload_gbps": "46.291",
+                "poll_cores": "3.998",
+                "writes": "1024",
+                "qps": "16",
+                "workers": "4",
+                "start_ns": "143986353371919",
+                "poll_minor_faults": 26,
+                "poll_major_faults": 0,
+                "send_window": "256",
+                "tx_burst": "16",
+                "retries": "0",
+                "worker_pid": 230793,
+                "app_pid": 230802,
+                "memory_setup": {
+                  "attach": {
+                    "bytes": 17179869184,
+                    "elapsed_ns": 10538518023
+                  },
+                  "dma": {
+                    "bytes": 17179869184,
+                    "elapsed_ns": 240940855
+                  },
+                  "prefault": {
+                    "bytes": 17179869184,
+                    "pages": 4194304,
+                    "elapsed_ns": 2645012248
+                  }
+                },
+                "application_transfer": {
+                  "start_ns": 143986262090944,
+                  "elapsed_ns": 19756774597,
+                  "process_cpu_ns": 152774864
+                },
+                "port_stats": {
+                  "rx_packets": 524288,
+                  "tx_packets": 16777216,
+                  "missed": 0,
+                  "rx_errors": 0,
+                  "tx_errors": 0,
+                  "rx_nombuf": 0
+                },
+                "packet_pool": {
+                  "hugepages": false,
+                  "chunks": 1
+                },
+                "rx_modes": [
+                  "Vector Neon",
+                  "Vector Neon",
+                  "Vector Neon",
+                  "Vector Neon"
+                ]
+              },
+              "rx": {
+                "invocation": "d4f2f79ae39240b28eb348d6da5a904a",
+                "role": "rx",
+                "payload_bytes": "17179869184",
+                "elapsed_ns": "2968315186",
+                "thread_cpu_ns": "11873091136",
+                "payload_gbps": "46.302",
+                "poll_cores": "4.000",
+                "writes": "1024",
+                "qps": "16",
+                "workers": "4",
+                "start_ns": "143975344146321",
+                "poll_minor_faults": 7,
+                "poll_major_faults": 0,
+                "worker_pid": 164696,
+                "app_pid": 164708,
+                "memory_setup": {
+                  "attach": {
+                    "bytes": 17179869184,
+                    "elapsed_ns": 10753708369
+                  },
+                  "prefault": {
+                    "bytes": 17179869184,
+                    "pages": 4194304,
+                    "elapsed_ns": 1692974102
+                  }
+                },
+                "application_transfer": {
+                  "start_ns": 143959556561773,
+                  "elapsed_ns": 35445081576,
+                  "process_cpu_ns": 16584696784
+                },
+                "port_stats": {
+                  "rx_packets": 16777216,
+                  "tx_packets": 524288,
+                  "missed": 0,
+                  "rx_errors": 0,
+                  "tx_errors": 0,
+                  "rx_nombuf": 0
+                },
+                "packet_pool": {
+                  "hugepages": false,
+                  "chunks": 1
+                },
+                "rx_modes": [
+                  "Vector Neon",
+                  "Vector Neon",
+                  "Vector Neon",
+                  "Vector Neon"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "release_ns": 144036000267154,
+          "start_ns": 144036000354095,
+          "end_ns": 144038969530465,
+          "elapsed_ns": 2969176370,
+          "start_skew_ns": 1648,
+          "overlap_ns": 2968888721,
+          "overlap_fraction": 0.9999031216188751,
+          "payload_bytes": 34359738368,
+          "payload_gbps": 92.57715699252988,
+          "tx_retries": 0,
+          "thread_cpu_ns": {
+            "tx": 23749010608,
+            "rx": 23745599920
+          },
+          "rails": {
+            "same-1500-1": {
+              "tx": {
+                "invocation": "b5ac9edbcb3b469dad5533878d4c0746",
+                "role": "tx",
+                "payload_bytes": "17179869184",
+                "elapsed_ns": "2969176370",
+                "thread_cpu_ns": "11875922496",
+                "payload_gbps": "46.289",
+                "poll_cores": "4.000",
+                "writes": "1024",
+                "qps": "16",
+                "workers": "4",
+                "start_ns": "144036000354095",
+                "poll_minor_faults": 22,
+                "poll_major_faults": 0,
+                "send_window": "256",
+                "tx_burst": "16",
+                "retries": "0",
+                "worker_pid": 231325,
+                "app_pid": 231348,
+                "memory_setup": {
+                  "attach": {
+                    "bytes": 17179869184,
+                    "elapsed_ns": 10637803684
+                  },
+                  "dma": {
+                    "bytes": 17179869184,
+                    "elapsed_ns": 237126676
+                  },
+                  "prefault": {
+                    "bytes": 17179869184,
+                    "pages": 4194304,
+                    "elapsed_ns": 2822319100
+                  }
+                },
+                "application_transfer": {
+                  "start_ns": 144035862365504,
+                  "elapsed_ns": 19824012406,
+                  "process_cpu_ns": 158383232
+                },
+                "port_stats": {
+                  "rx_packets": 524288,
+                  "tx_packets": 16777216,
+                  "missed": 0,
+                  "rx_errors": 0,
+                  "tx_errors": 0,
+                  "rx_nombuf": 0
+                },
+                "packet_pool": {
+                  "hugepages": false,
+                  "chunks": 1
+                },
+                "rx_modes": [
+                  "Vector Neon",
+                  "Vector Neon",
+                  "Vector Neon",
+                  "Vector Neon"
+                ]
+              },
+              "rx": {
+                "invocation": "4966d056103b4a15aceb7bfd0d97bfec",
+                "role": "rx",
+                "payload_bytes": "17179869184",
+                "elapsed_ns": "2968463040",
+                "thread_cpu_ns": "11873253104",
+                "payload_gbps": "46.300",
+                "poll_cores": "4.000",
+                "writes": "1024",
+                "qps": "16",
+                "workers": "4",
+                "start_ns": "144024991122279",
+                "poll_minor_faults": 7,
+                "poll_major_faults": 0,
+                "worker_pid": 165107,
+                "app_pid": 165133,
+                "memory_setup": {
+                  "attach": {
+                    "bytes": 17179869184,
+                    "elapsed_ns": 10757281344
+                  },
+                  "prefault": {
+                    "bytes": 17179869184,
+                    "pages": 4194304,
+                    "elapsed_ns": 1717488479
+                  }
+                },
+                "application_transfer": {
+                  "start_ns": 144008760035837,
+                  "elapsed_ns": 35885121239,
+                  "process_cpu_ns": 16587694784
+                },
+                "port_stats": {
+                  "rx_packets": 16777216,
+                  "tx_packets": 524288,
+                  "missed": 0,
+                  "rx_errors": 0,
+                  "tx_errors": 0,
+                  "rx_nombuf": 0
+                },
+                "packet_pool": {
+                  "hugepages": false,
+                  "chunks": 1
+                },
+                "rx_modes": [
+                  "Vector Neon",
+                  "Vector Neon",
+                  "Vector Neon",
+                  "Vector Neon"
+                ]
+              }
+            },
+            "same-1500-2": {
+              "tx": {
+                "invocation": "4261bbdab23a41359fa60b1e2559e280",
+                "role": "tx",
+                "payload_bytes": "17179869184",
+                "elapsed_ns": "2968888721",
+                "thread_cpu_ns": "11873088112",
+                "payload_gbps": "46.293",
+                "poll_cores": "3.999",
+                "writes": "1024",
+                "qps": "16",
+                "workers": "4",
+                "start_ns": "144036000355743",
+                "poll_minor_faults": 26,
+                "poll_major_faults": 0,
+                "send_window": "256",
+                "tx_burst": "16",
+                "retries": "0",
+                "worker_pid": 231341,
+                "app_pid": 231350,
+                "memory_setup": {
+                  "attach": {
+                    "bytes": 17179869184,
+                    "elapsed_ns": 10601654897
+                  },
+                  "dma": {
+                    "bytes": 17179869184,
+                    "elapsed_ns": 233313976
+                  },
+                  "prefault": {
+                    "bytes": 17179869184,
+                    "pages": 4194304,
+                    "elapsed_ns": 2811362730
+                  }
+                },
+                "application_transfer": {
+                  "start_ns": 144035908965601,
+                  "elapsed_ns": 19782925590,
+                  "process_cpu_ns": 146744912
+                },
+                "port_stats": {
+                  "rx_packets": 524288,
+                  "tx_packets": 16777216,
+                  "missed": 0,
+                  "rx_errors": 0,
+                  "tx_errors": 0,
+                  "rx_nombuf": 0
+                },
+                "packet_pool": {
+                  "hugepages": false,
+                  "chunks": 1
+                },
+                "rx_modes": [
+                  "Vector Neon",
+                  "Vector Neon",
+                  "Vector Neon",
+                  "Vector Neon"
+                ]
+              },
+              "rx": {
+                "invocation": "8cef483ef04d44ac822dd930fd3f7cc8",
+                "role": "rx",
+                "payload_bytes": "17179869184",
+                "elapsed_ns": "2968155550",
+                "thread_cpu_ns": "11872346816",
+                "payload_gbps": "46.304",
+                "poll_cores": "4.000",
+                "writes": "1024",
+                "qps": "16",
+                "workers": "4",
+                "start_ns": "144024991140311",
+                "poll_minor_faults": 5,
+                "poll_major_faults": 0,
+                "worker_pid": 165123,
+                "app_pid": 165138,
+                "memory_setup": {
+                  "attach": {
+                    "bytes": 17179869184,
+                    "elapsed_ns": 10790552704
+                  },
+                  "prefault": {
+                    "bytes": 17179869184,
+                    "pages": 4194304,
+                    "elapsed_ns": 1693220684
+                  }
+                },
+                "application_transfer": {
+                  "start_ns": 144008955588784,
+                  "elapsed_ns": 35701276643,
+                  "process_cpu_ns": 16598705824
+                },
+                "port_stats": {
+                  "rx_packets": 16777216,
+                  "tx_packets": 524288,
+                  "missed": 0,
+                  "rx_errors": 0,
+                  "tx_errors": 0,
+                  "rx_nombuf": 0
+                },
+                "packet_pool": {
+                  "hugepages": false,
+                  "chunks": 1
+                },
+                "rx_modes": [
+                  "Vector Neon",
+                  "Vector Neon",
+                  "Vector Neon",
+                  "Vector Neon"
+                ]
+              }
+            }
+          }
+        }
+      ],
+      "links": {
+        "same-1500-1": {
+          "tx": {
+            "host": "spark-04",
+            "device": "0000:01:00.0",
+            "interface": "enp1s0f0np0",
+            "data_ip": "10.61.0.2",
+            "ethernet_mtu": 1500,
+            "link_mbps": 100000,
+            "kernel_ipv4_configured": true,
+            "cpu_ids": [
+              5,
+              6,
+              7,
+              8
+            ]
+          },
+          "rx": {
+            "host": "spark-03",
+            "device": "0000:01:00.1",
+            "interface": "enp1s0f1np1",
+            "data_ip": "10.61.0.1",
+            "ethernet_mtu": 1500,
+            "link_mbps": 100000,
+            "kernel_ipv4_configured": false,
+            "cpu_ids": [
+              5,
+              6,
+              7,
+              8
+            ]
+          }
+        },
+        "same-1500-2": {
+          "tx": {
+            "host": "spark-04",
+            "device": "0002:01:00.0",
+            "interface": "enP2p1s0f0np0",
+            "data_ip": "10.61.0.14",
+            "ethernet_mtu": 1500,
+            "link_mbps": 100000,
+            "kernel_ipv4_configured": true,
+            "cpu_ids": [
+              15,
+              16,
+              17,
+              18
+            ]
+          },
+          "rx": {
+            "host": "spark-03",
+            "device": "0002:01:00.1",
+            "interface": "enP2p1s0f1np1",
+            "data_ip": "10.61.0.13",
+            "ethernet_mtu": 1500,
+            "link_mbps": 100000,
+            "kernel_ipv4_configured": false,
+            "cpu_ids": [
+              15,
+              16,
+              17,
+              18
+            ]
+          }
+        }
+      },
+      "median_payload_gbps": 92.55810455996004,
+      "restored_links": {
+        "same-1500-1": {
+          "tx": {
+            "host": "spark-04",
+            "device": "0000:01:00.0",
+            "interface": "enp1s0f0np0",
+            "data_ip": "10.61.0.2",
+            "ethernet_mtu": 1500,
+            "link_mbps": 100000,
+            "kernel_ipv4_configured": true,
+            "cpu_ids": [
+              5,
+              6,
+              7,
+              8
+            ]
+          },
+          "rx": {
+            "host": "spark-03",
+            "device": "0000:01:00.1",
+            "interface": "enp1s0f1np1",
+            "data_ip": "10.61.0.1",
+            "ethernet_mtu": 1500,
+            "link_mbps": 100000,
+            "kernel_ipv4_configured": false,
+            "cpu_ids": [
+              5,
+              6,
+              7,
+              8
+            ]
+          }
+        },
+        "same-1500-2": {
+          "tx": {
+            "host": "spark-04",
+            "device": "0002:01:00.0",
+            "interface": "enP2p1s0f0np0",
+            "data_ip": "10.61.0.14",
+            "ethernet_mtu": 1500,
+            "link_mbps": 100000,
+            "kernel_ipv4_configured": true,
+            "cpu_ids": [
+              15,
+              16,
+              17,
+              18
+            ]
+          },
+          "rx": {
+            "host": "spark-03",
+            "device": "0002:01:00.1",
+            "interface": "enP2p1s0f1np1",
+            "data_ip": "10.61.0.13",
+            "ethernet_mtu": 1500,
+            "link_mbps": 100000,
+            "kernel_ipv4_configured": false,
+            "cpu_ids": [
+              15,
+              16,
+              17,
+              18
+            ]
+          }
+        }
+      }
+    },
+    "same-4200": {
+      "ethernet_mtu": 4200,
+      "roce_pmtu": 4096,
+      "packet_pool_page_bytes": 2097152,
+      "trials": [
+        {
+          "release_ns": 144279840814993,
+          "start_ns": 144279840897848,
+          "end_ns": 144282644955140,
+          "elapsed_ns": 2804057292,
+          "start_skew_ns": 7552,
+          "overlap_ns": 2803814075,
+          "overlap_fraction": 0.9999132624712433,
+          "payload_bytes": 34359738368,
+          "payload_gbps": 98.02863433933004,
+          "tx_retries": 0,
+          "thread_cpu_ns": {
+            "tx": 22429312768,
+            "rx": 22424490640
+          },
+          "rails": {
+            "same-4200-1": {
+              "tx": {
+                "invocation": "c6765a69b01140b59d8ed3d1114ebfea",
+                "role": "tx",
+                "payload_bytes": "17179869184",
+                "elapsed_ns": "2804049740",
+                "thread_cpu_ns": "11215048640",
+                "payload_gbps": "49.014",
+                "poll_cores": "4.000",
+                "writes": "1024",
+                "qps": "16",
+                "workers": "4",
+                "start_ns": "144279840905400",
+                "poll_minor_faults": 8,
+                "poll_major_faults": 0,
+                "send_window": "256",
+                "tx_burst": "16",
+                "retries": "0",
+                "worker_pid": 234664,
+                "app_pid": 234692,
+                "memory_setup": {
+                  "attach": {
+                    "bytes": 17179869184,
+                    "elapsed_ns": 10613906116
+                  },
+                  "dma": {
+                    "bytes": 17179869184,
+                    "elapsed_ns": 227137534
+                  },
+                  "prefault": {
+                    "bytes": 17179869184,
+                    "pages": 4194304,
+                    "elapsed_ns": 2612053418
+                  }
+                },
+                "application_transfer": {
+                  "start_ns": 144279494625153,
+                  "elapsed_ns": 19857568420,
+                  "process_cpu_ns": 161838736
+                },
+                "port_stats": {
+                  "rx_packets": 131072,
+                  "tx_packets": 4194304,
+                  "missed": 0,
+                  "rx_errors": 0,
+                  "tx_errors": 0,
+                  "rx_nombuf": 0
+                },
+                "packet_pool": {
+                  "hugepages": true,
+                  "chunks": 1
+                },
+                "rx_modes": [
+                  "Vector Neon",
+                  "Vector Neon",
+                  "Vector Neon",
+                  "Vector Neon"
+                ]
+              },
+              "rx": {
+                "invocation": "284be0f1847a4a1c9c1f54fc44c1d59f",
+                "role": "rx",
+                "payload_bytes": "17179869184",
+                "elapsed_ns": "2803277265",
+                "thread_cpu_ns": "11212584976",
+                "payload_gbps": "49.028",
+                "poll_cores": "4.000",
+                "writes": "1024",
+                "qps": "16",
+                "workers": "4",
+                "start_ns": "144268831812397",
+                "poll_minor_faults": 6,
+                "poll_major_faults": 0,
+                "worker_pid": 166926,
+                "app_pid": 166952,
+                "memory_setup": {
+                  "attach": {
+                    "bytes": 17179869184,
+                    "elapsed_ns": 10745396932
+                  },
+                  "prefault": {
+                    "bytes": 17179869184,
+                    "pages": 4194304,
+                    "elapsed_ns": 1717724586
+                  }
+                },
+                "application_transfer": {
+                  "start_ns": 144252643077416,
+                  "elapsed_ns": 35680641783,
+                  "process_cpu_ns": 16589870448
+                },
+                "port_stats": {
+                  "rx_packets": 4194304,
+                  "tx_packets": 131072,
+                  "missed": 0,
+                  "rx_errors": 0,
+                  "tx_errors": 0,
+                  "rx_nombuf": 0
+                },
+                "packet_pool": {
+                  "hugepages": true,
+                  "chunks": 1
+                },
+                "rx_modes": [
+                  "Vector Neon",
+                  "Vector Neon",
+                  "Vector Neon",
+                  "Vector Neon"
+                ]
+              }
+            },
+            "same-4200-2": {
+              "tx": {
+                "invocation": "3d6635244c8f4975a75e12b83747a021",
+                "role": "tx",
+                "payload_bytes": "17179869184",
+                "elapsed_ns": "2803821627",
+                "thread_cpu_ns": "11214264128",
+                "payload_gbps": "49.018",
+                "poll_cores": "4.000",
+                "writes": "1024",
+                "qps": "16",
+                "workers": "4",
+                "start_ns": "144279840897848",
+                "poll_minor_faults": 11,
+                "poll_major_faults": 0,
+                "send_window": "256",
+                "tx_burst": "16",
+                "retries": "0",
+                "worker_pid": 234684,
+                "app_pid": 234694,
+                "memory_setup": {
+                  "attach": {
+                    "bytes": 17179869184,
+                    "elapsed_ns": 10599659352
+                  },
+                  "dma": {
+                    "bytes": 17179869184,
+                    "elapsed_ns": 182942265
+                  },
+                  "prefault": {
+                    "bytes": 17179869184,
+                    "pages": 4194304,
+                    "elapsed_ns": 2802235433
+                  }
+                },
+                "application_transfer": {
+                  "start_ns": 144279762900700,
+                  "elapsed_ns": 19579362812,
+                  "process_cpu_ns": 143579056
+                },
+                "port_stats": {
+                  "rx_packets": 131072,
+                  "tx_packets": 4194304,
+                  "missed": 0,
+                  "rx_errors": 0,
+                  "tx_errors": 0,
+                  "rx_nombuf": 0
+                },
+                "packet_pool": {
+                  "hugepages": true,
+                  "chunks": 1
+                },
+                "rx_modes": [
+                  "Vector Neon",
+                  "Vector Neon",
+                  "Vector Neon",
+                  "Vector Neon"
+                ]
+              },
+              "rx": {
+                "invocation": "1f97b09466974143b8c4a6a587d813a8",
+                "role": "rx",
+                "payload_bytes": "17179869184",
+                "elapsed_ns": "2803019263",
+                "thread_cpu_ns": "11211905664",
+                "payload_gbps": "49.032",
+                "poll_cores": "4.000",
+                "writes": "1024",
+                "qps": "16",
+                "workers": "4",
+                "start_ns": "144268831833885",
+                "poll_minor_faults": 5,
+                "poll_major_faults": 0,
+                "worker_pid": 166942,
+                "app_pid": 166956,
+                "memory_setup": {
+                  "attach": {
+                    "bytes": 17179869184,
+                    "elapsed_ns": 10676363455
+                  },
+                  "prefault": {
+                    "bytes": 17179869184,
+                    "pages": 4194304,
+                    "elapsed_ns": 1684939131
+                  }
+                },
+                "application_transfer": {
+                  "start_ns": 144252694427125,
+                  "elapsed_ns": 35626022244,
+                  "process_cpu_ns": 16584608272
+                },
+                "port_stats": {
+                  "rx_packets": 4194304,
+                  "tx_packets": 131072,
+                  "missed": 0,
+                  "rx_errors": 0,
+                  "tx_errors": 0,
+                  "rx_nombuf": 0
+                },
+                "packet_pool": {
+                  "hugepages": true,
+                  "chunks": 1
+                },
+                "rx_modes": [
+                  "Vector Neon",
+                  "Vector Neon",
+                  "Vector Neon",
+                  "Vector Neon"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "release_ns": 144329311088123,
+          "start_ns": 144329311248034,
+          "end_ns": 144332115415572,
+          "elapsed_ns": 2804167538,
+          "start_skew_ns": 119328,
+          "overlap_ns": 2803825618,
+          "overlap_fraction": 0.9998780671998493,
+          "payload_bytes": 34359738368,
+          "payload_gbps": 98.02478033821387,
+          "tx_retries": 0,
+          "thread_cpu_ns": {
+            "tx": 22429080096,
+            "rx": 22424095584
+          },
+          "rails": {
+            "same-4200-1": {
+              "tx": {
+                "invocation": "da5138a1dcaa406f9bcef76de7aafc67",
+                "role": "tx",
+                "payload_bytes": "17179869184",
+                "elapsed_ns": "2804048210",
+                "thread_cpu_ns": "11215208320",
+                "payload_gbps": "49.014",
+                "poll_cores": "4.000",
+                "writes": "1024",
+                "qps": "16",
+                "workers": "4",
+                "start_ns": "144329311367362",
+                "poll_minor_faults": 11,
+                "poll_major_faults": 0,
+                "send_window": "256",
+                "tx_burst": "16",
+                "retries": "0",
+                "worker_pid": 235236,
+                "app_pid": 235259,
+                "memory_setup": {
+                  "attach": {
+                    "bytes": 17179869184,
+                    "elapsed_ns": 10613194401
+                  },
+                  "dma": {
+                    "bytes": 17179869184,
+                    "elapsed_ns": 233347694
+                  },
+                  "prefault": {
+                    "bytes": 17179869184,
+                    "pages": 4194304,
+                    "elapsed_ns": 2746385991
+                  }
+                },
+                "application_transfer": {
+                  "start_ns": 144329171027436,
+                  "elapsed_ns": 19647041304,
+                  "process_cpu_ns": 147307312
+                },
+                "port_stats": {
+                  "rx_packets": 131072,
+                  "tx_packets": 4194304,
+                  "missed": 0,
+                  "rx_errors": 0,
+                  "tx_errors": 0,
+                  "rx_nombuf": 0
+                },
+                "packet_pool": {
+                  "hugepages": true,
+                  "chunks": 1
+                },
+                "rx_modes": [
+                  "Vector Neon",
+                  "Vector Neon",
+                  "Vector Neon",
+                  "Vector Neon"
+                ]
+              },
+              "rx": {
+                "invocation": "a54c1a2bdddd4b1eb76abac4fb518bd0",
+                "role": "rx",
+                "payload_bytes": "17179869184",
+                "elapsed_ns": "2803227858",
+                "thread_cpu_ns": "11212342560",
+                "payload_gbps": "49.029",
+                "poll_cores": "4.000",
+                "writes": "1024",
+                "qps": "16",
+                "workers": "4",
+                "start_ns": "144318302333336",
+                "poll_minor_faults": 7,
+                "poll_major_faults": 0,
+                "worker_pid": 167352,
+                "app_pid": 167378,
+                "memory_setup": {
+                  "attach": {
+                    "bytes": 17179869184,
+                    "elapsed_ns": 10715785886
+                  },
+                  "prefault": {
+                    "bytes": 17179869184,
+                    "pages": 4194304,
+                    "elapsed_ns": 1720070222
+                  }
+                },
+                "application_transfer": {
+                  "start_ns": 144302057122560,
+                  "elapsed_ns": 35737399420,
+                  "process_cpu_ns": 16585064816
+                },
+                "port_stats": {
+                  "rx_packets": 4194304,
+                  "tx_packets": 131072,
+                  "missed": 0,
+                  "rx_errors": 0,
+                  "tx_errors": 0,
+                  "rx_nombuf": 0
+                },
+                "packet_pool": {
+                  "hugepages": true,
+                  "chunks": 1
+                },
+                "rx_modes": [
+                  "Vector Neon",
+                  "Vector Neon",
+                  "Vector Neon",
+                  "Vector Neon"
+                ]
+              }
+            },
+            "same-4200-2": {
+              "tx": {
+                "invocation": "dc3dbca1926448baa98664d44c7bc7c7",
+                "role": "tx",
+                "payload_bytes": "17179869184",
+                "elapsed_ns": "2803944946",
+                "thread_cpu_ns": "11213871776",
+                "payload_gbps": "49.016",
+                "poll_cores": "3.999",
+                "writes": "1024",
+                "qps": "16",
+                "workers": "4",
+                "start_ns": "144329311248034",
+                "poll_minor_faults": 10,
+                "poll_major_faults": 0,
+                "send_window": "256",
+                "tx_burst": "16",
+                "retries": "0",
+                "worker_pid": 235252,
+                "app_pid": 235261,
+                "memory_setup": {
+                  "attach": {
+                    "bytes": 17179869184,
+                    "elapsed_ns": 10606559821
+                  },
+                  "dma": {
+                    "bytes": 17179869184,
+                    "elapsed_ns": 184606395
+                  },
+                  "prefault": {
+                    "bytes": 17179869184,
+                    "pages": 4194304,
+                    "elapsed_ns": 2749353680
+                  }
+                },
+                "application_transfer": {
+                  "start_ns": 144329219533598,
+                  "elapsed_ns": 19610026985,
+                  "process_cpu_ns": 138538528
+                },
+                "port_stats": {
+                  "rx_packets": 131072,
+                  "tx_packets": 4194304,
+                  "missed": 0,
+                  "rx_errors": 0,
+                  "tx_errors": 0,
+                  "rx_nombuf": 0
+                },
+                "packet_pool": {
+                  "hugepages": true,
+                  "chunks": 1
+                },
+                "rx_modes": [
+                  "Vector Neon",
+                  "Vector Neon",
+                  "Vector Neon",
+                  "Vector Neon"
+                ]
+              },
+              "rx": {
+                "invocation": "c197f311858d45ae8fb29ddf2f498650",
+                "role": "rx",
+                "payload_bytes": "17179869184",
+                "elapsed_ns": "2802988752",
+                "thread_cpu_ns": "11211753024",
+                "payload_gbps": "49.033",
+                "poll_cores": "4.000",
+                "writes": "1024",
+                "qps": "16",
+                "workers": "4",
+                "start_ns": "144318302349656",
+                "poll_minor_faults": 7,
+                "poll_major_faults": 0,
+                "worker_pid": 167368,
+                "app_pid": 167382,
+                "memory_setup": {
+                  "attach": {
+                    "bytes": 17179869184,
+                    "elapsed_ns": 10702066224
+                  },
+                  "prefault": {
+                    "bytes": 17179869184,
+                    "pages": 4194304,
+                    "elapsed_ns": 1679014391
+                  }
+                },
+                "application_transfer": {
+                  "start_ns": 144302207275967,
+                  "elapsed_ns": 35610649773,
+                  "process_cpu_ns": 16602156656
+                },
+                "port_stats": {
+                  "rx_packets": 4194304,
+                  "tx_packets": 131072,
+                  "missed": 0,
+                  "rx_errors": 0,
+                  "tx_errors": 0,
+                  "rx_nombuf": 0
+                },
+                "packet_pool": {
+                  "hugepages": true,
+                  "chunks": 1
+                },
+                "rx_modes": [
+                  "Vector Neon",
+                  "Vector Neon",
+                  "Vector Neon",
+                  "Vector Neon"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "release_ns": 144378785116724,
+          "start_ns": 144378785208890,
+          "end_ns": 144381589181606,
+          "elapsed_ns": 2803972716,
+          "start_skew_ns": 144,
+          "overlap_ns": 2803910604,
+          "overlap_fraction": 0.9999778485719045,
+          "payload_bytes": 34359738368,
+          "payload_gbps": 98.03159116902049,
+          "tx_retries": 0,
+          "thread_cpu_ns": {
+            "tx": 22428965472,
+            "rx": 22424173344
+          },
+          "rails": {
+            "same-4200-1": {
+              "tx": {
+                "invocation": "abe7e1e9b4d841de8f7b8c418962d4fd",
+                "role": "tx",
+                "payload_bytes": "17179869184",
+                "elapsed_ns": "2803910604",
+                "thread_cpu_ns": "11214692272",
+                "payload_gbps": "49.017",
+                "poll_cores": "4.000",
+                "writes": "1024",
+                "qps": "16",
+                "workers": "4",
+                "start_ns": "144378785209034",
+                "poll_minor_faults": 12,
+                "poll_major_faults": 0,
+                "send_window": "256",
+                "tx_burst": "16",
+                "retries": "0",
+                "worker_pid": 235762,
+                "app_pid": 235785,
+                "memory_setup": {
+                  "attach": {
+                    "bytes": 17179869184,
+                    "elapsed_ns": 10583758807
+                  },
+                  "dma": {
+                    "bytes": 17179869184,
+                    "elapsed_ns": 225106786
+                  },
+                  "prefault": {
+                    "bytes": 17179869184,
+                    "pages": 4194304,
+                    "elapsed_ns": 2647148553
+                  }
+                },
+                "application_transfer": {
+                  "start_ns": 144378565364423,
+                  "elapsed_ns": 19749250005,
+                  "process_cpu_ns": 155265536
+                },
+                "port_stats": {
+                  "rx_packets": 131072,
+                  "tx_packets": 4194304,
+                  "missed": 0,
+                  "rx_errors": 0,
+                  "tx_errors": 0,
+                  "rx_nombuf": 0
+                },
+                "packet_pool": {
+                  "hugepages": true,
+                  "chunks": 1
+                },
+                "rx_modes": [
+                  "Vector Neon",
+                  "Vector Neon",
+                  "Vector Neon",
+                  "Vector Neon"
+                ]
+              },
+              "rx": {
+                "invocation": "9b0681f36c8c4436b3f2b1316272dceb",
+                "role": "rx",
+                "payload_bytes": "17179869184",
+                "elapsed_ns": "2803110350",
+                "thread_cpu_ns": "11212098544",
+                "payload_gbps": "49.031",
+                "poll_cores": "4.000",
+                "writes": "1024",
+                "qps": "16",
+                "workers": "4",
+                "start_ns": "144367776163987",
+                "poll_minor_faults": 6,
+                "poll_major_faults": 0,
+                "worker_pid": 167795,
+                "app_pid": 167821,
+                "memory_setup": {
+                  "attach": {
+                    "bytes": 17179869184,
+                    "elapsed_ns": 10744374728
+                  },
+                  "prefault": {
+                    "bytes": 17179869184,
+                    "pages": 4194304,
+                    "elapsed_ns": 1713020785
+                  }
+                },
+                "application_transfer": {
+                  "start_ns": 144351806427988,
+                  "elapsed_ns": 35467721542,
+                  "process_cpu_ns": 16585614464
+                },
+                "port_stats": {
+                  "rx_packets": 4194304,
+                  "tx_packets": 131072,
+                  "missed": 0,
+                  "rx_errors": 0,
+                  "tx_errors": 0,
+                  "rx_nombuf": 0
+                },
+                "packet_pool": {
+                  "hugepages": true,
+                  "chunks": 1
+                },
+                "rx_modes": [
+                  "Vector Neon",
+                  "Vector Neon",
+                  "Vector Neon",
+                  "Vector Neon"
+                ]
+              }
+            },
+            "same-4200-2": {
+              "tx": {
+                "invocation": "4f03432c9ca34c88833654e184b7534a",
+                "role": "tx",
+                "payload_bytes": "17179869184",
+                "elapsed_ns": "2803972716",
+                "thread_cpu_ns": "11214273200",
+                "payload_gbps": "49.016",
+                "poll_cores": "3.999",
+                "writes": "1024",
+                "qps": "16",
+                "workers": "4",
+                "start_ns": "144378785208890",
+                "poll_minor_faults": 10,
+                "poll_major_faults": 0,
+                "send_window": "256",
+                "tx_burst": "16",
+                "retries": "0",
+                "worker_pid": 235778,
+                "app_pid": 235787,
+                "memory_setup": {
+                  "attach": {
+                    "bytes": 17179869184,
+                    "elapsed_ns": 10625013122
+                  },
+                  "dma": {
+                    "bytes": 17179869184,
+                    "elapsed_ns": 228317564
+                  },
+                  "prefault": {
+                    "bytes": 17179869184,
+                    "pages": 4194304,
+                    "elapsed_ns": 2581560916
+                  }
+                },
+                "application_transfer": {
+                  "start_ns": 144378693201238,
+                  "elapsed_ns": 19622531865,
+                  "process_cpu_ns": 142290544
+                },
+                "port_stats": {
+                  "rx_packets": 131072,
+                  "tx_packets": 4194304,
+                  "missed": 0,
+                  "rx_errors": 0,
+                  "tx_errors": 0,
+                  "rx_nombuf": 0
+                },
+                "packet_pool": {
+                  "hugepages": true,
+                  "chunks": 1
+                },
+                "rx_modes": [
+                  "Vector Neon",
+                  "Vector Neon",
+                  "Vector Neon",
+                  "Vector Neon"
+                ]
+              },
+              "rx": {
+                "invocation": "dc5465e7a0994a9da68ac4aa8570cf19",
+                "role": "rx",
+                "payload_bytes": "17179869184",
+                "elapsed_ns": "2803152719",
+                "thread_cpu_ns": "11212074800",
+                "payload_gbps": "49.030",
+                "poll_cores": "4.000",
+                "writes": "1024",
+                "qps": "16",
+                "workers": "4",
+                "start_ns": "144367776183683",
+                "poll_minor_faults": 5,
+                "poll_major_faults": 0,
+                "worker_pid": 167811,
+                "app_pid": 167826,
+                "memory_setup": {
+                  "attach": {
+                    "bytes": 17179869184,
+                    "elapsed_ns": 10723090855
+                  },
+                  "prefault": {
+                    "bytes": 17179869184,
+                    "pages": 4194304,
+                    "elapsed_ns": 1685648839
+                  }
+                },
+                "application_transfer": {
+                  "start_ns": 144351904802467,
+                  "elapsed_ns": 35373430067,
+                  "process_cpu_ns": 16596393952
+                },
+                "port_stats": {
+                  "rx_packets": 4194304,
+                  "tx_packets": 131072,
+                  "missed": 0,
+                  "rx_errors": 0,
+                  "tx_errors": 0,
+                  "rx_nombuf": 0
+                },
+                "packet_pool": {
+                  "hugepages": true,
+                  "chunks": 1
+                },
+                "rx_modes": [
+                  "Vector Neon",
+                  "Vector Neon",
+                  "Vector Neon",
+                  "Vector Neon"
+                ]
+              }
+            }
+          }
+        }
+      ],
+      "links": {
+        "same-4200-1": {
+          "tx": {
+            "host": "spark-04",
+            "device": "0000:01:00.0",
+            "interface": "enp1s0f0np0",
+            "data_ip": "10.61.0.2",
+            "ethernet_mtu": 4200,
+            "link_mbps": 100000,
+            "kernel_ipv4_configured": true,
+            "cpu_ids": [
+              5,
+              6,
+              7,
+              8
+            ]
+          },
+          "rx": {
+            "host": "spark-03",
+            "device": "0000:01:00.1",
+            "interface": "enp1s0f1np1",
+            "data_ip": "10.61.0.1",
+            "ethernet_mtu": 4200,
+            "link_mbps": 100000,
+            "kernel_ipv4_configured": false,
+            "cpu_ids": [
+              5,
+              6,
+              7,
+              8
+            ]
+          }
+        },
+        "same-4200-2": {
+          "tx": {
+            "host": "spark-04",
+            "device": "0002:01:00.0",
+            "interface": "enP2p1s0f0np0",
+            "data_ip": "10.61.0.14",
+            "ethernet_mtu": 4200,
+            "link_mbps": 100000,
+            "kernel_ipv4_configured": true,
+            "cpu_ids": [
+              15,
+              16,
+              17,
+              18
+            ]
+          },
+          "rx": {
+            "host": "spark-03",
+            "device": "0002:01:00.1",
+            "interface": "enP2p1s0f1np1",
+            "data_ip": "10.61.0.13",
+            "ethernet_mtu": 4200,
+            "link_mbps": 100000,
+            "kernel_ipv4_configured": false,
+            "cpu_ids": [
+              15,
+              16,
+              17,
+              18
+            ]
+          }
+        }
+      },
+      "median_payload_gbps": 98.02863433933004,
+      "restored_links": {
+        "same-4200-1": {
+          "tx": {
+            "host": "spark-04",
+            "device": "0000:01:00.0",
+            "interface": "enp1s0f0np0",
+            "data_ip": "10.61.0.2",
+            "ethernet_mtu": 1500,
+            "link_mbps": 100000,
+            "kernel_ipv4_configured": true,
+            "cpu_ids": [
+              5,
+              6,
+              7,
+              8
+            ]
+          },
+          "rx": {
+            "host": "spark-03",
+            "device": "0000:01:00.1",
+            "interface": "enp1s0f1np1",
+            "data_ip": "10.61.0.1",
+            "ethernet_mtu": 1500,
+            "link_mbps": 100000,
+            "kernel_ipv4_configured": false,
+            "cpu_ids": [
+              5,
+              6,
+              7,
+              8
+            ]
+          }
+        },
+        "same-4200-2": {
+          "tx": {
+            "host": "spark-04",
+            "device": "0002:01:00.0",
+            "interface": "enP2p1s0f0np0",
+            "data_ip": "10.61.0.14",
+            "ethernet_mtu": 1500,
+            "link_mbps": 100000,
+            "kernel_ipv4_configured": true,
+            "cpu_ids": [
+              15,
+              16,
+              17,
+              18
+            ]
+          },
+          "rx": {
+            "host": "spark-03",
+            "device": "0002:01:00.1",
+            "interface": "enP2p1s0f1np1",
+            "data_ip": "10.61.0.13",
+            "ethernet_mtu": 1500,
+            "link_mbps": 100000,
+            "kernel_ipv4_configured": false,
+            "cpu_ids": [
+              15,
+              16,
+              17,
+              18
+            ]
+          }
+        }
+      }
+    },
+    "split-1500": {
+      "ethernet_mtu": 1500,
+      "roce_pmtu": 1024,
+      "packet_pool_page_bytes": 4096,
+      "trials": [
+        {
+          "release_ns": 144432500673604,
+          "start_ns": 144432500756697,
+          "end_ns": 144434190657703,
+          "elapsed_ns": 1689901006,
+          "start_skew_ns": 101729,
+          "overlap_ns": 1560985181,
+          "overlap_fraction": 0.9237139781902703,
+          "payload_bytes": 34359738368,
+          "payload_gbps": 162.65917705714415,
+          "tx_retries": 2,
+          "thread_cpu_ns": {
+            "tx": 12992709072,
+            "rx": 12995074944
+          },
+          "rails": {
+            "split-1500-1": {
+              "tx": {
+                "invocation": "173f9fee62b546b0b83ebdac050bc7f8",
+                "role": "tx",
+                "payload_bytes": "17179869184",
+                "elapsed_ns": "1689901006",
+                "thread_cpu_ns": "6752105088",
+                "payload_gbps": "81.330",
+                "poll_cores": "3.996",
+                "writes": "1024",
+                "qps": "16",
+                "workers": "4",
+                "start_ns": "144432500756697",
+                "poll_minor_faults": 25,
+                "poll_major_faults": 0,
+                "send_window": "256",
+                "tx_burst": "16",
+                "retries": "0",
+                "worker_pid": 236390,
+                "app_pid": 236418,
+                "memory_setup": {
+                  "attach": {
+                    "bytes": 17179869184,
+                    "elapsed_ns": 10651264322
+                  },
+                  "dma": {
+                    "bytes": 17179869184,
+                    "elapsed_ns": 243734919
+                  },
+                  "prefault": {
+                    "bytes": 17179869184,
+                    "pages": 4194304,
+                    "elapsed_ns": 2747045071
+                  }
+                },
+                "application_transfer": {
+                  "start_ns": 144432408844231,
+                  "elapsed_ns": 18492391945,
+                  "process_cpu_ns": 104686496
+                },
+                "port_stats": {
+                  "rx_packets": 524288,
+                  "tx_packets": 16777216,
+                  "missed": 0,
+                  "rx_errors": 0,
+                  "tx_errors": 0,
+                  "rx_nombuf": 0
+                },
+                "packet_pool": {
+                  "hugepages": false,
+                  "chunks": 1
+                },
+                "rx_modes": [
+                  "Vector Neon",
+                  "Vector Neon",
+                  "Vector Neon",
+                  "Vector Neon"
+                ]
+              },
+              "rx": {
+                "invocation": "9df1f57acaad48eabf25b1a2dfcc7ff1",
+                "role": "rx",
+                "payload_bytes": "17179869184",
+                "elapsed_ns": "1688904468",
+                "thread_cpu_ns": "6754338192",
+                "payload_gbps": "81.378",
+                "poll_cores": "3.999",
+                "writes": "1024",
+                "qps": "16",
+                "workers": "4",
+                "start_ns": "144421491921342",
+                "poll_minor_faults": 7,
+                "poll_major_faults": 0,
+                "worker_pid": 168453,
+                "app_pid": 168463,
+                "memory_setup": {
+                  "attach": {
+                    "bytes": 17179869184,
+                    "elapsed_ns": 10735565438
+                  },
+                  "prefault": {
+                    "bytes": 17179869184,
+                    "pages": 4194304,
+                    "elapsed_ns": 1733946467
+                  }
+                },
+                "application_transfer": {
+                  "start_ns": 144404539803976,
+                  "elapsed_ns": 35365879174,
+                  "process_cpu_ns": 16606962384
+                },
+                "port_stats": {
+                  "rx_packets": 16777216,
+                  "tx_packets": 524288,
+                  "missed": 0,
+                  "rx_errors": 0,
+                  "tx_errors": 0,
+                  "rx_nombuf": 0
+                },
+                "packet_pool": {
+                  "hugepages": false,
+                  "chunks": 1
+                },
+                "rx_modes": [
+                  "Vector Neon",
+                  "Vector Neon",
+                  "Vector Neon",
+                  "Vector Neon"
+                ]
+              }
+            },
+            "split-1500-2": {
+              "tx": {
+                "invocation": "e4ffdcbd569f42fa88a3c9e49856486d",
+                "role": "tx",
+                "payload_bytes": "17179869184",
+                "elapsed_ns": "1560985181",
+                "thread_cpu_ns": "6240603984",
+                "payload_gbps": "88.046",
+                "poll_cores": "3.998",
+                "writes": "1024",
+                "qps": "16",
+                "workers": "4",
+                "start_ns": "144432500858426",
+                "poll_minor_faults": 25,
+                "poll_major_faults": 0,
+                "send_window": "256",
+                "tx_burst": "16",
+                "retries": "2",
+                "worker_pid": 236406,
+                "app_pid": 236420,
+                "memory_setup": {
+                  "attach": {
+                    "bytes": 17179869184,
+                    "elapsed_ns": 10604379718
+                  },
+                  "dma": {
+                    "bytes": 17179869184,
+                    "elapsed_ns": 236738498
+                  },
+                  "prefault": {
+                    "bytes": 17179869184,
+                    "pages": 4194304,
+                    "elapsed_ns": 2624564978
+                  }
+                },
+                "application_transfer": {
+                  "start_ns": 144432351678061,
+                  "elapsed_ns": 18487110809,
+                  "process_cpu_ns": 92814240
+                },
+                "port_stats": {
+                  "rx_packets": 524308,
+                  "tx_packets": 16777628,
+                  "missed": 0,
+                  "rx_errors": 0,
+                  "tx_errors": 0,
+                  "rx_nombuf": 0
+                },
+                "packet_pool": {
+                  "hugepages": false,
+                  "chunks": 1
+                },
+                "rx_modes": [
+                  "Vector Neon",
+                  "Vector Neon",
+                  "Vector Neon",
+                  "Vector Neon"
+                ]
+              },
+              "rx": {
+                "invocation": "a9c17429d8c149e7a0b0d51eb32b47e7",
+                "role": "rx",
+                "payload_bytes": "17179869184",
+                "elapsed_ns": "1560310109",
+                "thread_cpu_ns": "6240736752",
+                "payload_gbps": "88.084",
+                "poll_cores": "4.000",
+                "writes": "1024",
+                "qps": "16",
+                "workers": "4",
+                "start_ns": "145237752052564",
+                "poll_minor_faults": 6,
+                "poll_major_faults": 0,
+                "worker_pid": 305097,
+                "app_pid": 305104,
+                "memory_setup": {
+                  "attach": {
+                    "bytes": 17179869184,
+                    "elapsed_ns": 10759416629
+                  },
+                  "prefault": {
+                    "bytes": 17179869184,
+                    "pages": 4194304,
+                    "elapsed_ns": 2541626612
+                  }
+                },
+                "application_transfer": {
+                  "start_ns": 145221038719603,
+                  "elapsed_ns": 34989564236,
+                  "process_cpu_ns": 16604971136
+                },
+                "port_stats": {
+                  "rx_packets": 16777629,
+                  "tx_packets": 524290,
+                  "missed": 23,
+                  "rx_errors": 0,
+                  "tx_errors": 0,
+                  "rx_nombuf": 0
+                },
+                "packet_pool": {
+                  "hugepages": false,
+                  "chunks": 1
+                },
+                "rx_modes": [
+                  "Vector Neon",
+                  "Vector Neon",
+                  "Vector Neon",
+                  "Vector Neon"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "release_ns": 144482100960939,
+          "start_ns": 144482101053296,
+          "end_ns": 144483806590106,
+          "elapsed_ns": 1705536810,
+          "start_skew_ns": 5824,
+          "overlap_ns": 1558411893,
+          "overlap_fraction": 0.9137368855732876,
+          "payload_bytes": 34359738368,
+          "payload_gbps": 161.16797088888396,
+          "tx_retries": 2,
+          "thread_cpu_ns": {
+            "tx": 13047488272,
+            "rx": 13047379440
+          },
+          "rails": {
+            "split-1500-1": {
+              "tx": {
+                "invocation": "d03c07fb2e8945dc8b0684463002cfb5",
+                "role": "tx",
+                "payload_bytes": "17179869184",
+                "elapsed_ns": "1705536810",
+                "thread_cpu_ns": "6816859648",
+                "payload_gbps": "80.584",
+                "poll_cores": "3.997",
+                "writes": "1024",
+                "qps": "16",
+                "workers": "4",
+                "start_ns": "144482101053296",
+                "poll_minor_faults": 24,
+                "poll_major_faults": 0,
+                "send_window": "256",
+                "tx_burst": "16",
+                "retries": "0",
+                "worker_pid": 236887,
+                "app_pid": 236910,
+                "memory_setup": {
+                  "attach": {
+                    "bytes": 17179869184,
+                    "elapsed_ns": 10605952307
+                  },
+                  "dma": {
+                    "bytes": 17179869184,
+                    "elapsed_ns": 228112326
+                  },
+                  "prefault": {
+                    "bytes": 17179869184,
+                    "pages": 4194304,
+                    "elapsed_ns": 2631273594
+                  }
+                },
+                "application_transfer": {
+                  "start_ns": 144481908070594,
+                  "elapsed_ns": 18622859571,
+                  "process_cpu_ns": 107810480
+                },
+                "port_stats": {
+                  "rx_packets": 524288,
+                  "tx_packets": 16777216,
+                  "missed": 0,
+                  "rx_errors": 0,
+                  "tx_errors": 0,
+                  "rx_nombuf": 0
+                },
+                "packet_pool": {
+                  "hugepages": false,
+                  "chunks": 1
+                },
+                "rx_modes": [
+                  "Vector Neon",
+                  "Vector Neon",
+                  "Vector Neon",
+                  "Vector Neon"
+                ]
+              },
+              "rx": {
+                "invocation": "09d18540610940a0b30caaf6c14fdb10",
+                "role": "rx",
+                "payload_bytes": "17179869184",
+                "elapsed_ns": "1704432029",
+                "thread_cpu_ns": "6817437552",
+                "payload_gbps": "80.636",
+                "poll_cores": "4.000",
+                "writes": "1024",
+                "qps": "16",
+                "workers": "4",
+                "start_ns": "144471092342137",
+                "poll_minor_faults": 7,
+                "poll_major_faults": 0,
+                "worker_pid": 168864,
+                "app_pid": 168874,
+                "memory_setup": {
+                  "attach": {
+                    "bytes": 17179869184,
+                    "elapsed_ns": 10728358448
+                  },
+                  "prefault": {
+                    "bytes": 17179869184,
+                    "pages": 4194304,
+                    "elapsed_ns": 1732971003
+                  }
+                },
+                "application_transfer": {
+                  "start_ns": 144454322369183,
+                  "elapsed_ns": 35220441603,
+                  "process_cpu_ns": 16598563920
+                },
+                "port_stats": {
+                  "rx_packets": 16777216,
+                  "tx_packets": 524288,
+                  "missed": 0,
+                  "rx_errors": 0,
+                  "tx_errors": 0,
+                  "rx_nombuf": 0
+                },
+                "packet_pool": {
+                  "hugepages": false,
+                  "chunks": 1
+                },
+                "rx_modes": [
+                  "Vector Neon",
+                  "Vector Neon",
+                  "Vector Neon",
+                  "Vector Neon"
+                ]
+              }
+            },
+            "split-1500-2": {
+              "tx": {
+                "invocation": "8445039c45c94c8e975dbc839021576c",
+                "role": "tx",
+                "payload_bytes": "17179869184",
+                "elapsed_ns": "1558411893",
+                "thread_cpu_ns": "6230628624",
+                "payload_gbps": "88.192",
+                "poll_cores": "3.998",
+                "writes": "1024",
+                "qps": "16",
+                "workers": "4",
+                "start_ns": "144482101059120",
+                "poll_minor_faults": 23,
+                "poll_major_faults": 0,
+                "send_window": "256",
+                "tx_burst": "16",
+                "retries": "2",
+                "worker_pid": 236903,
+                "app_pid": 236912,
+                "memory_setup": {
+                  "attach": {
+                    "bytes": 17179869184,
+                    "elapsed_ns": 10661050408
+                  },
+                  "dma": {
+                    "bytes": 17179869184,
+                    "elapsed_ns": 184415860
+                  },
+                  "prefault": {
+                    "bytes": 17179869184,
+                    "pages": 4194304,
+                    "elapsed_ns": 2611103581
+                  }
+                },
+                "application_transfer": {
+                  "start_ns": 144482009800785,
+                  "elapsed_ns": 18400338878,
+                  "process_cpu_ns": 84203904
+                },
+                "port_stats": {
+                  "rx_packets": 524309,
+                  "tx_packets": 16777655,
+                  "missed": 0,
+                  "rx_errors": 0,
+                  "tx_errors": 0,
+                  "rx_nombuf": 0
+                },
+                "packet_pool": {
+                  "hugepages": false,
+                  "chunks": 1
+                },
+                "rx_modes": [
+                  "Vector Neon",
+                  "Vector Neon",
+                  "Vector Neon",
+                  "Vector Neon"
+                ]
+              },
+              "rx": {
+                "invocation": "b225d19f81574b8598ecd98b9cf35fb4",
+                "role": "rx",
+                "payload_bytes": "17179869184",
+                "elapsed_ns": "1557602552",
+                "thread_cpu_ns": "6229941888",
+                "payload_gbps": "88.237",
+                "poll_cores": "4.000",
+                "writes": "1024",
+                "qps": "16",
+                "workers": "4",
+                "start_ns": "145287352334936",
+                "poll_minor_faults": 7,
+                "poll_major_faults": 0,
+                "worker_pid": 305577,
+                "app_pid": 305584,
+                "memory_setup": {
+                  "attach": {
+                    "bytes": 17179869184,
+                    "elapsed_ns": 10711744368
+                  },
+                  "prefault": {
+                    "bytes": 17179869184,
+                    "pages": 4194304,
+                    "elapsed_ns": 2446852665
+                  }
+                },
+                "application_transfer": {
+                  "start_ns": 145270594531883,
+                  "elapsed_ns": 35085435743,
+                  "process_cpu_ns": 16604446304
+                },
+                "port_stats": {
+                  "rx_packets": 16777655,
+                  "tx_packets": 524290,
+                  "missed": 23,
+                  "rx_errors": 0,
+                  "tx_errors": 0,
+                  "rx_nombuf": 0
+                },
+                "packet_pool": {
+                  "hugepages": false,
+                  "chunks": 1
+                },
+                "rx_modes": [
+                  "Vector Neon",
+                  "Vector Neon",
+                  "Vector Neon",
+                  "Vector Neon"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "release_ns": 144531355158502,
+          "start_ns": 144531355236314,
+          "end_ns": 144533035424648,
+          "elapsed_ns": 1680188334,
+          "start_skew_ns": 6816,
+          "overlap_ns": 1561392590,
+          "overlap_fraction": 0.9292961737704816,
+          "payload_bytes": 34359738368,
+          "payload_gbps": 163.59946166844412,
+          "tx_retries": 3,
+          "thread_cpu_ns": {
+            "tx": 12958889024,
+            "rx": 12958614096
+          },
+          "rails": {
+            "split-1500-1": {
+              "tx": {
+                "invocation": "34cd2fd4b8e34fa99420a422a33d6b5f",
+                "role": "tx",
+                "payload_bytes": "17179869184",
+                "elapsed_ns": "1680181518",
+                "thread_cpu_ns": "6717001712",
+                "payload_gbps": "81.800",
+                "poll_cores": "3.998",
+                "writes": "1024",
+                "qps": "16",
+                "workers": "4",
+                "start_ns": "144531355243130",
+                "poll_minor_faults": 21,
+                "poll_major_faults": 0,
+                "send_window": "256",
+                "tx_burst": "16",
+                "retries": "0",
+                "worker_pid": 237382,
+                "app_pid": 237405,
+                "memory_setup": {
+                  "attach": {
+                    "bytes": 17179869184,
+                    "elapsed_ns": 10625384002
+                  },
+                  "dma": {
+                    "bytes": 17179869184,
+                    "elapsed_ns": 233650276
+                  },
+                  "prefault": {
+                    "bytes": 17179869184,
+                    "pages": 4194304,
+                    "elapsed_ns": 2728105693
+                  }
+                },
+                "application_transfer": {
+                  "start_ns": 144531173399200,
+                  "elapsed_ns": 18574255516,
+                  "process_cpu_ns": 105191392
+                },
+                "port_stats": {
+                  "rx_packets": 524288,
+                  "tx_packets": 16777216,
+                  "missed": 0,
+                  "rx_errors": 0,
+                  "tx_errors": 0,
+                  "rx_nombuf": 0
+                },
+                "packet_pool": {
+                  "hugepages": false,
+                  "chunks": 1
+                },
+                "rx_modes": [
+                  "Vector Neon",
+                  "Vector Neon",
+                  "Vector Neon",
+                  "Vector Neon"
+                ]
+              },
+              "rx": {
+                "invocation": "bdcd2d2305004a70b93ab567d5d709ed",
+                "role": "rx",
+                "payload_bytes": "17179869184",
+                "elapsed_ns": "1679089212",
+                "thread_cpu_ns": "6715887040",
+                "payload_gbps": "81.853",
+                "poll_cores": "4.000",
+                "writes": "1024",
+                "qps": "16",
+                "workers": "4",
+                "start_ns": "144520346538251",
+                "poll_minor_faults": 7,
+                "poll_major_faults": 0,
+                "worker_pid": 169271,
+                "app_pid": 169281,
+                "memory_setup": {
+                  "attach": {
+                    "bytes": 17179869184,
+                    "elapsed_ns": 10760283202
+                  },
+                  "prefault": {
+                    "bytes": 17179869184,
+                    "pages": 4194304,
+                    "elapsed_ns": 1733099931
+                  }
+                },
+                "application_transfer": {
+                  "start_ns": 144503616270088,
+                  "elapsed_ns": 35137785779,
+                  "process_cpu_ns": 16606995952
+                },
+                "port_stats": {
+                  "rx_packets": 16777216,
+                  "tx_packets": 524288,
+                  "missed": 0,
+                  "rx_errors": 0,
+                  "tx_errors": 0,
+                  "rx_nombuf": 0
+                },
+                "packet_pool": {
+                  "hugepages": false,
+                  "chunks": 1
+                },
+                "rx_modes": [
+                  "Vector Neon",
+                  "Vector Neon",
+                  "Vector Neon",
+                  "Vector Neon"
+                ]
+              }
+            },
+            "split-1500-2": {
+              "tx": {
+                "invocation": "891ed3131529445ea3cb2bf6ba64a568",
+                "role": "tx",
+                "payload_bytes": "17179869184",
+                "elapsed_ns": "1561399406",
+                "thread_cpu_ns": "6241887312",
+                "payload_gbps": "88.023",
+                "poll_cores": "3.998",
+                "writes": "1024",
+                "qps": "16",
+                "workers": "4",
+                "start_ns": "144531355236314",
+                "poll_minor_faults": 28,
+                "poll_major_faults": 0,
+                "send_window": "256",
+                "tx_burst": "16",
+                "retries": "3",
+                "worker_pid": 237398,
+                "app_pid": 237407,
+                "memory_setup": {
+                  "attach": {
+                    "bytes": 17179869184,
+                    "elapsed_ns": 10606513338
+                  },
+                  "dma": {
+                    "bytes": 17179869184,
+                    "elapsed_ns": 230301194
+                  },
+                  "prefault": {
+                    "bytes": 17179869184,
+                    "pages": 4194304,
+                    "elapsed_ns": 2709648679
+                  }
+                },
+                "application_transfer": {
+                  "start_ns": 144531264161036,
+                  "elapsed_ns": 18401330909,
+                  "process_cpu_ns": 84113248
+                },
+                "port_stats": {
+                  "rx_packets": 524315,
+                  "tx_packets": 16777798,
+                  "missed": 0,
+                  "rx_errors": 0,
+                  "tx_errors": 0,
+                  "rx_nombuf": 0
+                },
+                "packet_pool": {
+                  "hugepages": false,
+                  "chunks": 1
+                },
+                "rx_modes": [
+                  "Vector Neon",
+                  "Vector Neon",
+                  "Vector Neon",
+                  "Vector Neon"
+                ]
+              },
+              "rx": {
+                "invocation": "589fc874b4974b2781d4a630f3ff8886",
+                "role": "rx",
+                "payload_bytes": "17179869184",
+                "elapsed_ns": "1560772056",
+                "thread_cpu_ns": "6242727056",
+                "payload_gbps": "88.058",
+                "poll_cores": "4.000",
+                "writes": "1024",
+                "qps": "16",
+                "workers": "4",
+                "start_ns": "145336606270838",
+                "poll_minor_faults": 6,
+                "poll_major_faults": 0,
+                "worker_pid": 306047,
+                "app_pid": 306058,
+                "memory_setup": {
+                  "attach": {
+                    "bytes": 17179869184,
+                    "elapsed_ns": 10661060568
+                  },
+                  "prefault": {
+                    "bytes": 17179869184,
+                    "pages": 4194304,
+                    "elapsed_ns": 2504270524
+                  }
+                },
+                "application_transfer": {
+                  "start_ns": 145319878077869,
+                  "elapsed_ns": 35028362754,
+                  "process_cpu_ns": 16605249040
+                },
+                "port_stats": {
+                  "rx_packets": 16777802,
+                  "tx_packets": 524291,
+                  "missed": 33,
+                  "rx_errors": 0,
+                  "tx_errors": 0,
+                  "rx_nombuf": 0
+                },
+                "packet_pool": {
+                  "hugepages": false,
+                  "chunks": 1
+                },
+                "rx_modes": [
+                  "Vector Neon",
+                  "Vector Neon",
+                  "Vector Neon",
+                  "Vector Neon"
+                ]
+              }
+            }
+          }
+        }
+      ],
+      "links": {
+        "split-1500-1": {
+          "tx": {
+            "host": "spark-04",
+            "device": "0000:01:00.0",
+            "interface": "enp1s0f0np0",
+            "data_ip": "10.61.0.2",
+            "ethernet_mtu": 1500,
+            "link_mbps": 100000,
+            "kernel_ipv4_configured": true,
+            "cpu_ids": [
+              5,
+              6,
+              7,
+              8
+            ]
+          },
+          "rx": {
+            "host": "spark-03",
+            "device": "0000:01:00.1",
+            "interface": "enp1s0f1np1",
+            "data_ip": "10.61.0.1",
+            "ethernet_mtu": 1500,
+            "link_mbps": 100000,
+            "kernel_ipv4_configured": false,
+            "cpu_ids": [
+              5,
+              6,
+              7,
+              8
+            ]
+          }
+        },
+        "split-1500-2": {
+          "tx": {
+            "host": "spark-04",
+            "device": "0002:01:00.1",
+            "interface": "enP2p1s0f1np1",
+            "data_ip": "10.61.0.17",
+            "ethernet_mtu": 1500,
+            "link_mbps": 100000,
+            "kernel_ipv4_configured": true,
+            "cpu_ids": [
+              15,
+              16,
+              17,
+              18
+            ]
+          },
+          "rx": {
+            "host": "spark-01",
+            "device": "0002:01:00.0",
+            "interface": "enP2p1s0f0np0",
+            "data_ip": "10.61.0.18",
+            "ethernet_mtu": 1500,
+            "link_mbps": 100000,
+            "kernel_ipv4_configured": false,
+            "cpu_ids": [
+              15,
+              16,
+              17,
+              18
+            ]
+          }
+        }
+      },
+      "median_payload_gbps": 162.65917705714415,
+      "restored_links": {
+        "split-1500-1": {
+          "tx": {
+            "host": "spark-04",
+            "device": "0000:01:00.0",
+            "interface": "enp1s0f0np0",
+            "data_ip": "10.61.0.2",
+            "ethernet_mtu": 1500,
+            "link_mbps": 100000,
+            "kernel_ipv4_configured": true,
+            "cpu_ids": [
+              5,
+              6,
+              7,
+              8
+            ]
+          },
+          "rx": {
+            "host": "spark-03",
+            "device": "0000:01:00.1",
+            "interface": "enp1s0f1np1",
+            "data_ip": "10.61.0.1",
+            "ethernet_mtu": 1500,
+            "link_mbps": 100000,
+            "kernel_ipv4_configured": false,
+            "cpu_ids": [
+              5,
+              6,
+              7,
+              8
+            ]
+          }
+        },
+        "split-1500-2": {
+          "tx": {
+            "host": "spark-04",
+            "device": "0002:01:00.1",
+            "interface": "enP2p1s0f1np1",
+            "data_ip": "10.61.0.17",
+            "ethernet_mtu": 1500,
+            "link_mbps": 100000,
+            "kernel_ipv4_configured": true,
+            "cpu_ids": [
+              15,
+              16,
+              17,
+              18
+            ]
+          },
+          "rx": {
+            "host": "spark-01",
+            "device": "0002:01:00.0",
+            "interface": "enP2p1s0f0np0",
+            "data_ip": "10.61.0.18",
+            "ethernet_mtu": 1500,
+            "link_mbps": 100000,
+            "kernel_ipv4_configured": false,
+            "cpu_ids": [
+              15,
+              16,
+              17,
+              18
+            ]
+          }
+        }
+      }
+    },
+    "split-4200": {
+      "ethernet_mtu": 4200,
+      "roce_pmtu": 4096,
+      "packet_pool_page_bytes": 2097152,
+      "trials": [
+        {
+          "release_ns": 144584180750198,
+          "start_ns": 144584180846330,
+          "end_ns": 144585584745769,
+          "elapsed_ns": 1403899439,
+          "start_skew_ns": 1600,
+          "overlap_ns": 1402859084,
+          "overlap_fraction": 0.9992589533330528,
+          "payload_bytes": 34359738368,
+          "payload_gbps": 195.796008822253,
+          "tx_retries": 0,
+          "thread_cpu_ns": {
+            "tx": 11225004976,
+            "rx": 11218801488
+          },
+          "rails": {
+            "split-4200-1": {
+              "tx": {
+                "invocation": "f5aae10fc5a74747bee60e9234f44623",
+                "role": "tx",
+                "payload_bytes": "17179869184",
+                "elapsed_ns": "1403897839",
+                "thread_cpu_ns": "5614886304",
+                "payload_gbps": "97.898",
+                "poll_cores": "3.999",
+                "writes": "1024",
+                "qps": "16",
+                "workers": "4",
+                "start_ns": "144584180847930",
+                "poll_minor_faults": 9,
+                "poll_major_faults": 0,
+                "send_window": "256",
+                "tx_burst": "16",
+                "retries": "0",
+                "worker_pid": 238011,
+                "app_pid": 238034,
+                "memory_setup": {
+                  "attach": {
+                    "bytes": 17179869184,
+                    "elapsed_ns": 10589536608
+                  },
+                  "dma": {
+                    "bytes": 17179869184,
+                    "elapsed_ns": 146600945
+                  },
+                  "prefault": {
+                    "bytes": 17179869184,
+                    "pages": 4194304,
+                    "elapsed_ns": 2570847347
+                  }
+                },
+                "application_transfer": {
+                  "start_ns": 144583761694533,
+                  "elapsed_ns": 18529698843,
+                  "process_cpu_ns": 97105408
+                },
+                "port_stats": {
+                  "rx_packets": 131072,
+                  "tx_packets": 4194304,
+                  "missed": 0,
+                  "rx_errors": 0,
+                  "tx_errors": 0,
+                  "rx_nombuf": 0
+                },
+                "packet_pool": {
+                  "hugepages": true,
+                  "chunks": 1
+                },
+                "rx_modes": [
+                  "Vector Neon",
+                  "Vector Neon",
+                  "Vector Neon",
+                  "Vector Neon"
+                ]
+              },
+              "rx": {
+                "invocation": "c7590640d86945b2aefbdd23aa0eae1d",
+                "role": "rx",
+                "payload_bytes": "17179869184",
+                "elapsed_ns": "1402700543",
+                "thread_cpu_ns": "5610467648",
+                "payload_gbps": "97.982",
+                "poll_cores": "4.000",
+                "writes": "1024",
+                "qps": "16",
+                "workers": "4",
+                "start_ns": "144573172265061",
+                "poll_minor_faults": 7,
+                "poll_major_faults": 0,
+                "worker_pid": 169896,
+                "app_pid": 169906,
+                "memory_setup": {
+                  "attach": {
+                    "bytes": 17179869184,
+                    "elapsed_ns": 10774989308
+                  },
+                  "prefault": {
+                    "bytes": 17179869184,
+                    "pages": 4194304,
+                    "elapsed_ns": 1722639824
+                  }
+                },
+                "application_transfer": {
+                  "start_ns": 144556296172777,
+                  "elapsed_ns": 35003079023,
+                  "process_cpu_ns": 16601689024
+                },
+                "port_stats": {
+                  "rx_packets": 4194304,
+                  "tx_packets": 131072,
+                  "missed": 0,
+                  "rx_errors": 0,
+                  "tx_errors": 0,
+                  "rx_nombuf": 0
+                },
+                "packet_pool": {
+                  "hugepages": true,
+                  "chunks": 1
+                },
+                "rx_modes": [
+                  "Vector Neon",
+                  "Vector Neon",
+                  "Vector Neon",
+                  "Vector Neon"
+                ]
+              }
+            },
+            "split-4200-2": {
+              "tx": {
+                "invocation": "b7c0a72cba404bc7b3c6b32a7541523a",
+                "role": "tx",
+                "payload_bytes": "17179869184",
+                "elapsed_ns": "1402860684",
+                "thread_cpu_ns": "5610118672",
+                "payload_gbps": "97.970",
+                "poll_cores": "3.999",
+                "writes": "1024",
+                "qps": "16",
+                "workers": "4",
+                "start_ns": "144584180846330",
+                "poll_minor_faults": 10,
+                "poll_major_faults": 0,
+                "send_window": "256",
+                "tx_burst": "16",
+                "retries": "0",
+                "worker_pid": 238027,
+                "app_pid": 238036,
+                "memory_setup": {
+                  "attach": {
+                    "bytes": 17179869184,
+                    "elapsed_ns": 10611376128
+                  },
+                  "dma": {
+                    "bytes": 17179869184,
+                    "elapsed_ns": 230144647
+                  },
+                  "prefault": {
+                    "bytes": 17179869184,
+                    "pages": 4194304,
+                    "elapsed_ns": 2662865554
+                  }
+                },
+                "application_transfer": {
+                  "start_ns": 144584089711309,
+                  "elapsed_ns": 18202204516,
+                  "process_cpu_ns": 79081200
+                },
+                "port_stats": {
+                  "rx_packets": 131074,
+                  "tx_packets": 4194304,
+                  "missed": 0,
+                  "rx_errors": 0,
+                  "tx_errors": 0,
+                  "rx_nombuf": 0
+                },
+                "packet_pool": {
+                  "hugepages": true,
+                  "chunks": 1
+                },
+                "rx_modes": [
+                  "Vector Neon",
+                  "Vector Neon",
+                  "Vector Neon",
+                  "Vector Neon"
+                ]
+              },
+              "rx": {
+                "invocation": "77d5c97e52c044778f9a45be6ba9db49",
+                "role": "rx",
+                "payload_bytes": "17179869184",
+                "elapsed_ns": "1402198420",
+                "thread_cpu_ns": "5608333840",
+                "payload_gbps": "98.017",
+                "poll_cores": "4.000",
+                "writes": "1024",
+                "qps": "16",
+                "workers": "4",
+                "start_ns": "145389431848996",
+                "poll_minor_faults": 6,
+                "poll_major_faults": 0,
+                "worker_pid": 306762,
+                "app_pid": 306769,
+                "memory_setup": {
+                  "attach": {
+                    "bytes": 17179869184,
+                    "elapsed_ns": 10731873570
+                  },
+                  "prefault": {
+                    "bytes": 17179869184,
+                    "pages": 4194304,
+                    "elapsed_ns": 2546729644
+                  }
+                },
+                "application_transfer": {
+                  "start_ns": 145372626818528,
+                  "elapsed_ns": 34934769470,
+                  "process_cpu_ns": 16606093952
+                },
+                "port_stats": {
+                  "rx_packets": 4194311,
+                  "tx_packets": 131072,
+                  "missed": 0,
+                  "rx_errors": 0,
+                  "tx_errors": 0,
+                  "rx_nombuf": 0
+                },
+                "packet_pool": {
+                  "hugepages": true,
+                  "chunks": 1
+                },
+                "rx_modes": [
+                  "Vector Neon",
+                  "Vector Neon",
+                  "Vector Neon",
+                  "Vector Neon"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "release_ns": 144633372328238,
+          "start_ns": 144633372491170,
+          "end_ns": 144634775122049,
+          "elapsed_ns": 1402630879,
+          "start_skew_ns": 131328,
+          "overlap_ns": 1402126734,
+          "overlap_fraction": 0.9996405718656647,
+          "payload_bytes": 34359738368,
+          "payload_gbps": 195.97308961283747,
+          "tx_retries": 0,
+          "thread_cpu_ns": {
+            "tx": 11217943456,
+            "rx": 11210422688
+          },
+          "rails": {
+            "split-4200-1": {
+              "tx": {
+                "invocation": "0ae12f51a53e40fb8d2508b752714ebc",
+                "role": "tx",
+                "payload_bytes": "17179869184",
+                "elapsed_ns": "1402499551",
+                "thread_cpu_ns": "5609622496",
+                "payload_gbps": "97.996",
+                "poll_cores": "4.000",
+                "writes": "1024",
+                "qps": "16",
+                "workers": "4",
+                "start_ns": "144633372622498",
+                "poll_minor_faults": 13,
+                "poll_major_faults": 0,
+                "send_window": "256",
+                "tx_burst": "16",
+                "retries": "0",
+                "worker_pid": 238659,
+                "app_pid": 238682,
+                "memory_setup": {
+                  "attach": {
+                    "bytes": 17179869184,
+                    "elapsed_ns": 10547376364
+                  },
+                  "dma": {
+                    "bytes": 17179869184,
+                    "elapsed_ns": 223109984
+                  },
+                  "prefault": {
+                    "bytes": 17179869184,
+                    "pages": 4194304,
+                    "elapsed_ns": 2744400509
+                  }
+                },
+                "application_transfer": {
+                  "start_ns": 144633183129189,
+                  "elapsed_ns": 18296842056,
+                  "process_cpu_ns": 83313040
+                },
+                "port_stats": {
+                  "rx_packets": 131072,
+                  "tx_packets": 4194304,
+                  "missed": 0,
+                  "rx_errors": 0,
+                  "tx_errors": 0,
+                  "rx_nombuf": 0
+                },
+                "packet_pool": {
+                  "hugepages": true,
+                  "chunks": 1
+                },
+                "rx_modes": [
+                  "Vector Neon",
+                  "Vector Neon",
+                  "Vector Neon",
+                  "Vector Neon"
+                ]
+              },
+              "rx": {
+                "invocation": "4519c5da9721488da0314b1641b1c703",
+                "role": "rx",
+                "payload_bytes": "17179869184",
+                "elapsed_ns": "1401302062",
+                "thread_cpu_ns": "5604844592",
+                "payload_gbps": "98.079",
+                "poll_cores": "4.000",
+                "writes": "1024",
+                "qps": "16",
+                "workers": "4",
+                "start_ns": "144622364063583",
+                "poll_minor_faults": 7,
+                "poll_major_faults": 0,
+                "worker_pid": 170300,
+                "app_pid": 170310,
+                "memory_setup": {
+                  "attach": {
+                    "bytes": 17179869184,
+                    "elapsed_ns": 10717484762
+                  },
+                  "prefault": {
+                    "bytes": 17179869184,
+                    "pages": 4194304,
+                    "elapsed_ns": 1732447263
+                  }
+                },
+                "application_transfer": {
+                  "start_ns": 144605519951040,
+                  "elapsed_ns": 34979295405,
+                  "process_cpu_ns": 16594837472
+                },
+                "port_stats": {
+                  "rx_packets": 4194304,
+                  "tx_packets": 131072,
+                  "missed": 0,
+                  "rx_errors": 0,
+                  "tx_errors": 0,
+                  "rx_nombuf": 0
+                },
+                "packet_pool": {
+                  "hugepages": true,
+                  "chunks": 1
+                },
+                "rx_modes": [
+                  "Vector Neon",
+                  "Vector Neon",
+                  "Vector Neon",
+                  "Vector Neon"
+                ]
+              }
+            },
+            "split-4200-2": {
+              "tx": {
+                "invocation": "6c0e55925bb0414db5576e9843f6f159",
+                "role": "tx",
+                "payload_bytes": "17179869184",
+                "elapsed_ns": "1402258062",
+                "thread_cpu_ns": "5608320960",
+                "payload_gbps": "98.013",
+                "poll_cores": "3.999",
+                "writes": "1024",
+                "qps": "16",
+                "workers": "4",
+                "start_ns": "144633372491170",
+                "poll_minor_faults": 10,
+                "poll_major_faults": 0,
+                "send_window": "256",
+                "tx_burst": "16",
+                "retries": "0",
+                "worker_pid": 238675,
+                "app_pid": 238684,
+                "memory_setup": {
+                  "attach": {
+                    "bytes": 17179869184,
+                    "elapsed_ns": 10610536101
+                  },
+                  "dma": {
+                    "bytes": 17179869184,
+                    "elapsed_ns": 161897837
+                  },
+                  "prefault": {
+                    "bytes": 17179869184,
+                    "pages": 4194304,
+                    "elapsed_ns": 2722018731
+                  }
+                },
+                "application_transfer": {
+                  "start_ns": 144633280547139,
+                  "elapsed_ns": 18206986624,
+                  "process_cpu_ns": 77436208
+                },
+                "port_stats": {
+                  "rx_packets": 131072,
+                  "tx_packets": 4194304,
+                  "missed": 0,
+                  "rx_errors": 0,
+                  "tx_errors": 0,
+                  "rx_nombuf": 0
+                },
+                "packet_pool": {
+                  "hugepages": true,
+                  "chunks": 1
+                },
+                "rx_modes": [
+                  "Vector Neon",
+                  "Vector Neon",
+                  "Vector Neon",
+                  "Vector Neon"
+                ]
+              },
+              "rx": {
+                "invocation": "9b12371294b54abfb6381aebc4cca91d",
+                "role": "rx",
+                "payload_bytes": "17179869184",
+                "elapsed_ns": "1401521566",
+                "thread_cpu_ns": "5605578096",
+                "payload_gbps": "98.064",
+                "poll_cores": "4.000",
+                "writes": "1024",
+                "qps": "16",
+                "workers": "4",
+                "start_ns": "145438623507059",
+                "poll_minor_faults": 7,
+                "poll_major_faults": 0,
+                "worker_pid": 307238,
+                "app_pid": 307245,
+                "memory_setup": {
+                  "attach": {
+                    "bytes": 17179869184,
+                    "elapsed_ns": 10670993530
+                  },
+                  "prefault": {
+                    "bytes": 17179869184,
+                    "pages": 4194304,
+                    "elapsed_ns": 2505289325
+                  }
+                },
+                "application_transfer": {
+                  "start_ns": 145421787603757,
+                  "elapsed_ns": 34996516099,
+                  "process_cpu_ns": 16599561392
+                },
+                "port_stats": {
+                  "rx_packets": 4194304,
+                  "tx_packets": 131072,
+                  "missed": 0,
+                  "rx_errors": 0,
+                  "tx_errors": 0,
+                  "rx_nombuf": 0
+                },
+                "packet_pool": {
+                  "hugepages": true,
+                  "chunks": 1
+                },
+                "rx_modes": [
+                  "Vector Neon",
+                  "Vector Neon",
+                  "Vector Neon",
+                  "Vector Neon"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "release_ns": 144682950944536,
+          "start_ns": 144682951042315,
+          "end_ns": 144684353787329,
+          "elapsed_ns": 1402745014,
+          "start_skew_ns": 83233,
+          "overlap_ns": 1402287443,
+          "overlap_fraction": 0.9996738031535074,
+          "payload_bytes": 34359738368,
+          "payload_gbps": 195.9571441713212,
+          "tx_retries": 0,
+          "thread_cpu_ns": {
+            "tx": 11216388208,
+            "rx": 11211632736
+          },
+          "rails": {
+            "split-4200-1": {
+              "tx": {
+                "invocation": "2bc944f67922441b98de500a6fa78492",
+                "role": "tx",
+                "payload_bytes": "17179869184",
+                "elapsed_ns": "1402661781",
+                "thread_cpu_ns": "5608809120",
+                "payload_gbps": "97.984",
+                "poll_cores": "3.999",
+                "writes": "1024",
+                "qps": "16",
+                "workers": "4",
+                "start_ns": "144682951125548",
+                "poll_minor_faults": 9,
+                "poll_major_faults": 0,
+                "send_window": "256",
+                "tx_burst": "16",
+                "retries": "0",
+                "worker_pid": 239250,
+                "app_pid": 239273,
+                "memory_setup": {
+                  "attach": {
+                    "bytes": 17179869184,
+                    "elapsed_ns": 10676525560
+                  },
+                  "dma": {
+                    "bytes": 17179869184,
+                    "elapsed_ns": 229013296
+                  },
+                  "prefault": {
+                    "bytes": 17179869184,
+                    "pages": 4194304,
+                    "elapsed_ns": 2641619642
+                  }
+                },
+                "application_transfer": {
+                  "start_ns": 144682663636896,
+                  "elapsed_ns": 18420499776,
+                  "process_cpu_ns": 87730384
+                },
+                "port_stats": {
+                  "rx_packets": 131072,
+                  "tx_packets": 4194304,
+                  "missed": 0,
+                  "rx_errors": 0,
+                  "tx_errors": 0,
+                  "rx_nombuf": 0
+                },
+                "packet_pool": {
+                  "hugepages": true,
+                  "chunks": 1
+                },
+                "rx_modes": [
+                  "Vector Neon",
+                  "Vector Neon",
+                  "Vector Neon",
+                  "Vector Neon"
+                ]
+              },
+              "rx": {
+                "invocation": "a972d9096dc44dd791d73bf42880bf10",
+                "role": "rx",
+                "payload_bytes": "17179869184",
+                "elapsed_ns": "1401519513",
+                "thread_cpu_ns": "5605734736",
+                "payload_gbps": "98.064",
+                "poll_cores": "4.000",
+                "writes": "1024",
+                "qps": "16",
+                "workers": "4",
+                "start_ns": "144671942540410",
+                "poll_minor_faults": 6,
+                "poll_major_faults": 0,
+                "worker_pid": 170715,
+                "app_pid": 170725,
+                "memory_setup": {
+                  "attach": {
+                    "bytes": 17179869184,
+                    "elapsed_ns": 10748479856
+                  },
+                  "prefault": {
+                    "bytes": 17179869184,
+                    "pages": 4194304,
+                    "elapsed_ns": 1739820172
+                  }
+                },
+                "application_transfer": {
+                  "start_ns": 144654791182710,
+                  "elapsed_ns": 35265876140,
+                  "process_cpu_ns": 16604505472
+                },
+                "port_stats": {
+                  "rx_packets": 4194304,
+                  "tx_packets": 131072,
+                  "missed": 0,
+                  "rx_errors": 0,
+                  "tx_errors": 0,
+                  "rx_nombuf": 0
+                },
+                "packet_pool": {
+                  "hugepages": true,
+                  "chunks": 1
+                },
+                "rx_modes": [
+                  "Vector Neon",
+                  "Vector Neon",
+                  "Vector Neon",
+                  "Vector Neon"
+                ]
+              }
+            },
+            "split-4200-2": {
+              "tx": {
+                "invocation": "a87455d15e6949eca3a670e242c761e1",
+                "role": "tx",
+                "payload_bytes": "17179869184",
+                "elapsed_ns": "1402370676",
+                "thread_cpu_ns": "5607579088",
+                "payload_gbps": "98.005",
+                "poll_cores": "3.999",
+                "writes": "1024",
+                "qps": "16",
+                "workers": "4",
+                "start_ns": "144682951042315",
+                "poll_minor_faults": 11,
+                "poll_major_faults": 0,
+                "send_window": "256",
+                "tx_burst": "16",
+                "retries": "0",
+                "worker_pid": 239265,
+                "app_pid": 239275,
+                "memory_setup": {
+                  "attach": {
+                    "bytes": 17179869184,
+                    "elapsed_ns": 10651867247
+                  },
+                  "dma": {
+                    "bytes": 17179869184,
+                    "elapsed_ns": 229513842
+                  },
+                  "prefault": {
+                    "bytes": 17179869184,
+                    "pages": 4194304,
+                    "elapsed_ns": 2731495058
+                  }
+                },
+                "application_transfer": {
+                  "start_ns": 144682859430382,
+                  "elapsed_ns": 18226373159,
+                  "process_cpu_ns": 76973040
+                },
+                "port_stats": {
+                  "rx_packets": 131072,
+                  "tx_packets": 4194304,
+                  "missed": 0,
+                  "rx_errors": 0,
+                  "tx_errors": 0,
+                  "rx_nombuf": 0
+                },
+                "packet_pool": {
+                  "hugepages": true,
+                  "chunks": 1
+                },
+                "rx_modes": [
+                  "Vector Neon",
+                  "Vector Neon",
+                  "Vector Neon",
+                  "Vector Neon"
+                ]
+              },
+              "rx": {
+                "invocation": "f9c821f457c24b719c4e2d2a838323e8",
+                "role": "rx",
+                "payload_bytes": "17179869184",
+                "elapsed_ns": "1401577738",
+                "thread_cpu_ns": "5605898000",
+                "payload_gbps": "98.060",
+                "poll_cores": "4.000",
+                "writes": "1024",
+                "qps": "16",
+                "workers": "4",
+                "start_ns": "145488202058616",
+                "poll_minor_faults": 5,
+                "poll_major_faults": 0,
+                "worker_pid": 307711,
+                "app_pid": 307718,
+                "memory_setup": {
+                  "attach": {
+                    "bytes": 17179869184,
+                    "elapsed_ns": 10648353373
+                  },
+                  "prefault": {
+                    "bytes": 17179869184,
+                    "pages": 4194304,
+                    "elapsed_ns": 2539099366
+                  }
+                },
+                "application_transfer": {
+                  "start_ns": 145471172103614,
+                  "elapsed_ns": 35176072744,
+                  "process_cpu_ns": 16604203296
+                },
+                "port_stats": {
+                  "rx_packets": 4194304,
+                  "tx_packets": 131072,
+                  "missed": 0,
+                  "rx_errors": 0,
+                  "tx_errors": 0,
+                  "rx_nombuf": 0
+                },
+                "packet_pool": {
+                  "hugepages": true,
+                  "chunks": 1
+                },
+                "rx_modes": [
+                  "Vector Neon",
+                  "Vector Neon",
+                  "Vector Neon",
+                  "Vector Neon"
+                ]
+              }
+            }
+          }
+        }
+      ],
+      "links": {
+        "split-4200-1": {
+          "tx": {
+            "host": "spark-04",
+            "device": "0000:01:00.0",
+            "interface": "enp1s0f0np0",
+            "data_ip": "10.61.0.2",
+            "ethernet_mtu": 4200,
+            "link_mbps": 100000,
+            "kernel_ipv4_configured": true,
+            "cpu_ids": [
+              5,
+              6,
+              7,
+              8
+            ]
+          },
+          "rx": {
+            "host": "spark-03",
+            "device": "0000:01:00.1",
+            "interface": "enp1s0f1np1",
+            "data_ip": "10.61.0.1",
+            "ethernet_mtu": 4200,
+            "link_mbps": 100000,
+            "kernel_ipv4_configured": false,
+            "cpu_ids": [
+              5,
+              6,
+              7,
+              8
+            ]
+          }
+        },
+        "split-4200-2": {
+          "tx": {
+            "host": "spark-04",
+            "device": "0002:01:00.1",
+            "interface": "enP2p1s0f1np1",
+            "data_ip": "10.61.0.17",
+            "ethernet_mtu": 4200,
+            "link_mbps": 100000,
+            "kernel_ipv4_configured": true,
+            "cpu_ids": [
+              15,
+              16,
+              17,
+              18
+            ]
+          },
+          "rx": {
+            "host": "spark-01",
+            "device": "0002:01:00.0",
+            "interface": "enP2p1s0f0np0",
+            "data_ip": "10.61.0.18",
+            "ethernet_mtu": 4200,
+            "link_mbps": 100000,
+            "kernel_ipv4_configured": false,
+            "cpu_ids": [
+              15,
+              16,
+              17,
+              18
+            ]
+          }
+        }
+      },
+      "median_payload_gbps": 195.9571441713212,
+      "restored_links": {
+        "split-4200-1": {
+          "tx": {
+            "host": "spark-04",
+            "device": "0000:01:00.0",
+            "interface": "enp1s0f0np0",
+            "data_ip": "10.61.0.2",
+            "ethernet_mtu": 1500,
+            "link_mbps": 100000,
+            "kernel_ipv4_configured": true,
+            "cpu_ids": [
+              5,
+              6,
+              7,
+              8
+            ]
+          },
+          "rx": {
+            "host": "spark-03",
+            "device": "0000:01:00.1",
+            "interface": "enp1s0f1np1",
+            "data_ip": "10.61.0.1",
+            "ethernet_mtu": 1500,
+            "link_mbps": 100000,
+            "kernel_ipv4_configured": false,
+            "cpu_ids": [
+              5,
+              6,
+              7,
+              8
+            ]
+          }
+        },
+        "split-4200-2": {
+          "tx": {
+            "host": "spark-04",
+            "device": "0002:01:00.1",
+            "interface": "enP2p1s0f1np1",
+            "data_ip": "10.61.0.17",
+            "ethernet_mtu": 1500,
+            "link_mbps": 100000,
+            "kernel_ipv4_configured": true,
+            "cpu_ids": [
+              15,
+              16,
+              17,
+              18
+            ]
+          },
+          "rx": {
+            "host": "spark-01",
+            "device": "0002:01:00.0",
+            "interface": "enP2p1s0f0np0",
+            "data_ip": "10.61.0.18",
+            "ethernet_mtu": 1500,
+            "link_mbps": 100000,
+            "kernel_ipv4_configured": false,
+            "cpu_ids": [
+              15,
+              16,
+              17,
+              18
+            ]
+          }
+        }
+      }
+    }
+  },
+  "source_runs": {
+    "same-1500": "20261130T170935Z-one-way-verbs-current-ring",
+    "same-4200": "20261130T171516Z-one-way-verbs-current-ring-resumed",
+    "split-1500": "20261130T171516Z-one-way-verbs-current-ring-resumed",
+    "split-4200": "20261130T171516Z-one-way-verbs-current-ring-resumed"
+  }
+}

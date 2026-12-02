@@ -1,0 +1,141 @@
+{
+  "roce": "false",
+  "links": {
+    "enp1s0f0np0": {
+      "up": true,
+      "mtu": 1500,
+      "addresses": {
+        "10.61.0.2/30": {
+          "broadcast": "10.61.0.3",
+          "label": "enp1s0f0np0",
+          "noprefixroute": true
+        }
+      },
+      "routes": [
+        "10.61.0.0/30 dev enp1s0f0np0 proto kernel scope link src 10.61.0.2 metric 130",
+        "10.61.0.1 dev enp1s0f0np0 table 6101 proto static scope link src 10.61.0.2 metric 130",
+        "10.61.0.10 dev enp1s0f0np0 table 6101 proto static scope link src 10.61.0.2 metric 130",
+        "10.61.0.13 dev enp1s0f0np0 table 6101 proto static scope link src 10.61.0.2 metric 130",
+        "10.61.0.18 dev enp1s0f0np0 table 6101 proto static scope link src 10.61.0.2 metric 130",
+        "10.61.0.21 dev enp1s0f0np0 table 6101 proto static scope link src 10.61.0.2 metric 130",
+        "10.61.0.22 dev enp1s0f0np0 table 6101 proto static scope link src 10.61.0.2 metric 130",
+        "10.61.0.6 dev enp1s0f0np0 table 6101 proto static scope link src 10.61.0.2 metric 130",
+        "10.61.0.9 dev enp1s0f0np0 table 6101 proto static scope link src 10.61.0.2 metric 130",
+        "broadcast 10.61.0.3 dev enp1s0f0np0 table local proto kernel scope link src 10.61.0.2",
+        "local 10.61.0.2 dev enp1s0f0np0 table local proto kernel scope host src 10.61.0.2"
+      ]
+    },
+    "enP2p1s0f0np0": {
+      "up": true,
+      "mtu": 1500,
+      "addresses": {
+        "10.61.0.14/30": {
+          "broadcast": "10.61.0.15",
+          "label": "enP2p1s0f0np0",
+          "noprefixroute": true
+        }
+      },
+      "routes": [
+        "10.61.0.1 dev enP2p1s0f0np0 table 6103 proto static scope link src 10.61.0.14 metric 131",
+        "10.61.0.10 dev enP2p1s0f0np0 table 6103 proto static scope link src 10.61.0.14 metric 131",
+        "10.61.0.12/30 dev enP2p1s0f0np0 proto kernel scope link src 10.61.0.14 metric 131",
+        "10.61.0.13 dev enP2p1s0f0np0 table 6103 proto static scope link src 10.61.0.14 metric 131",
+        "10.61.0.18 dev enP2p1s0f0np0 table 6103 proto static scope link src 10.61.0.14 metric 131",
+        "10.61.0.21 dev enP2p1s0f0np0 table 6103 proto static scope link src 10.61.0.14 metric 131",
+        "10.61.0.22 dev enP2p1s0f0np0 table 6103 proto static scope link src 10.61.0.14 metric 131",
+        "10.61.0.6 dev enP2p1s0f0np0 table 6103 proto static scope link src 10.61.0.14 metric 131",
+        "10.61.0.9 dev enP2p1s0f0np0 table 6103 proto static scope link src 10.61.0.14 metric 131",
+        "broadcast 10.61.0.15 dev enP2p1s0f0np0 table local proto kernel scope link src 10.61.0.14",
+        "local 10.61.0.14 dev enP2p1s0f0np0 table local proto kernel scope host src 10.61.0.14"
+      ]
+    },
+    "enp1s0f1np1": {
+      "up": true,
+      "mtu": 1500,
+      "addresses": {
+        "10.61.0.5/30": {
+          "broadcast": "10.61.0.7",
+          "label": "enp1s0f1np1"
+        },
+        "192.168.200.13/24": {
+          "broadcast": "192.168.200.255",
+          "label": "enp1s0f1np1"
+        },
+        "198.18.61.17/30": {
+          "label": "enp1s0f1np1"
+        }
+      },
+      "routes": [
+        "10.61.0.1 dev enp1s0f1np1 table 6102 proto static scope link src 10.61.0.5 metric 116",
+        "10.61.0.10 dev enp1s0f1np1 table 6102 proto static scope link src 10.61.0.5 metric 116",
+        "10.61.0.13 dev enp1s0f1np1 table 6102 proto static scope link src 10.61.0.5 metric 116",
+        "10.61.0.18 dev enp1s0f1np1 table 6102 proto static scope link src 10.61.0.5 metric 116",
+        "10.61.0.21 dev enp1s0f1np1 table 6102 proto static scope link src 10.61.0.5 metric 116",
+        "10.61.0.22 dev enp1s0f1np1 table 6102 proto static scope link src 10.61.0.5 metric 116",
+        "10.61.0.4/30 dev enp1s0f1np1 proto kernel scope link src 10.61.0.5",
+        "10.61.0.4/30 dev enp1s0f1np1 proto kernel scope link src 10.61.0.5 metric 116",
+        "10.61.0.6 dev enp1s0f1np1 table 6102 proto static scope link src 10.61.0.5 metric 116",
+        "10.61.0.9 dev enp1s0f1np1 table 6102 proto static scope link src 10.61.0.5 metric 116",
+        "192.168.200.0/24 dev enp1s0f1np1 proto kernel scope link src 192.168.200.13",
+        "192.168.200.0/24 dev enp1s0f1np1 proto kernel scope link src 192.168.200.13 metric 116",
+        "198.18.61.16/30 dev enp1s0f1np1 proto kernel scope link src 198.18.61.17",
+        "broadcast 10.61.0.7 dev enp1s0f1np1 table local proto kernel scope link src 10.61.0.5",
+        "broadcast 192.168.200.255 dev enp1s0f1np1 table local proto kernel scope link src 192.168.200.13",
+        "broadcast 198.18.61.19 dev enp1s0f1np1 table local proto kernel scope link src 198.18.61.17",
+        "local 10.61.0.5 dev enp1s0f1np1 table local proto kernel scope host src 10.61.0.5",
+        "local 192.168.200.13 dev enp1s0f1np1 table local proto kernel scope host src 192.168.200.13",
+        "local 198.18.61.17 dev enp1s0f1np1 table local proto kernel scope host src 198.18.61.17"
+      ]
+    },
+    "enP2p1s0f1np1": {
+      "up": true,
+      "mtu": 1500,
+      "addresses": {
+        "10.61.0.17/30": {
+          "broadcast": "10.61.0.19",
+          "label": "enP2p1s0f1np1",
+          "noprefixroute": true
+        },
+        "192.168.201.13/24": {
+          "broadcast": "192.168.201.255",
+          "label": "enP2p1s0f1np1",
+          "noprefixroute": true
+        },
+        "198.18.61.21/30": {
+          "label": "enP2p1s0f1np1"
+        }
+      },
+      "routes": [
+        "10.61.0.1 dev enP2p1s0f1np1 table 6104 proto static scope link src 10.61.0.17 metric 117",
+        "10.61.0.1 dev enP2p1s0f1np1 table 6104 proto static scope link src 10.61.0.17 metric 121",
+        "10.61.0.10 dev enP2p1s0f1np1 table 6104 proto static scope link src 10.61.0.17 metric 117",
+        "10.61.0.10 dev enP2p1s0f1np1 table 6104 proto static scope link src 10.61.0.17 metric 121",
+        "10.61.0.13 dev enP2p1s0f1np1 table 6104 proto static scope link src 10.61.0.17 metric 117",
+        "10.61.0.13 dev enP2p1s0f1np1 table 6104 proto static scope link src 10.61.0.17 metric 121",
+        "10.61.0.16/30 dev enP2p1s0f1np1 proto kernel scope link src 10.61.0.17",
+        "10.61.0.16/30 dev enP2p1s0f1np1 proto kernel scope link src 10.61.0.17 metric 117",
+        "10.61.0.16/30 dev enP2p1s0f1np1 proto kernel scope link src 10.61.0.17 metric 121",
+        "10.61.0.18 dev enP2p1s0f1np1 table 6104 proto static scope link src 10.61.0.17 metric 117",
+        "10.61.0.18 dev enP2p1s0f1np1 table 6104 proto static scope link src 10.61.0.17 metric 121",
+        "10.61.0.21 dev enP2p1s0f1np1 table 6104 proto static scope link src 10.61.0.17 metric 117",
+        "10.61.0.21 dev enP2p1s0f1np1 table 6104 proto static scope link src 10.61.0.17 metric 121",
+        "10.61.0.22 dev enP2p1s0f1np1 table 6104 proto static scope link src 10.61.0.17 metric 117",
+        "10.61.0.22 dev enP2p1s0f1np1 table 6104 proto static scope link src 10.61.0.17 metric 121",
+        "10.61.0.6 dev enP2p1s0f1np1 table 6104 proto static scope link src 10.61.0.17 metric 117",
+        "10.61.0.6 dev enP2p1s0f1np1 table 6104 proto static scope link src 10.61.0.17 metric 121",
+        "10.61.0.9 dev enP2p1s0f1np1 table 6104 proto static scope link src 10.61.0.17 metric 117",
+        "10.61.0.9 dev enP2p1s0f1np1 table 6104 proto static scope link src 10.61.0.17 metric 121",
+        "192.168.201.0/24 dev enP2p1s0f1np1 proto kernel scope link src 192.168.201.13",
+        "192.168.201.0/24 dev enP2p1s0f1np1 proto kernel scope link src 192.168.201.13 metric 117",
+        "192.168.201.0/24 dev enP2p1s0f1np1 proto kernel scope link src 192.168.201.13 metric 121",
+        "198.18.61.20/30 dev enP2p1s0f1np1 proto kernel scope link src 198.18.61.21",
+        "broadcast 10.61.0.19 dev enP2p1s0f1np1 table local proto kernel scope link src 10.61.0.17",
+        "broadcast 192.168.201.255 dev enP2p1s0f1np1 table local proto kernel scope link src 192.168.201.13",
+        "broadcast 198.18.61.23 dev enP2p1s0f1np1 table local proto kernel scope link src 198.18.61.21",
+        "local 10.61.0.17 dev enP2p1s0f1np1 table local proto kernel scope host src 10.61.0.17",
+        "local 192.168.201.13 dev enP2p1s0f1np1 table local proto kernel scope host src 192.168.201.13",
+        "local 198.18.61.21 dev enP2p1s0f1np1 table local proto kernel scope host src 198.18.61.21"
+      ]
+    }
+  }
+}

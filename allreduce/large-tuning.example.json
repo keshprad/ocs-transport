@@ -1,0 +1,10 @@
+[
+  {"name": "baseline"},
+  {"name": "proxy-cpu19", "proxy_cpu": 19},
+  {"name": "qps8", "qps": 8},
+  {"name": "qps12", "qps": 12},
+  {"name": "window128", "send_window": 128},
+  {"name": "window512", "send_window": 512},
+  {"name": "threads256", "nthreads": 256},
+  {"name": "threads512", "nthreads": 512}
+]

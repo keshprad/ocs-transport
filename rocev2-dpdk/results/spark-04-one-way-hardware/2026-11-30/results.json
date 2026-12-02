@@ -1,0 +1,263 @@
+{
+  "transport": "hardware RoCEv2",
+  "perftest": "6.30",
+  "version_sha256": "a0ab25e647a9eede797390161949b196a1e541dfd28b9bdda2e437a3a2305bb3",
+  "ethernet_mtu": 4200,
+  "roce_pmtu": 4096,
+  "sampling_seconds": 4,
+  "write_bytes": 1048576,
+  "qps_per_path": 16,
+  "sender": "spark-04",
+  "endpoints": {
+    "spark-03": {
+      "2": {
+        "address": "198.18.126.1",
+        "device": "rocep1s0f1",
+        "gid_index": 5,
+        "interface": "enp1s0f1np1",
+        "mtu": 4200,
+        "pci": "0000:01:00.1",
+        "pmtu": 4096
+      },
+      "3": {
+        "address": "198.18.126.5",
+        "device": "roceP2p1s0f1",
+        "gid_index": 5,
+        "interface": "enP2p1s0f1np1",
+        "mtu": 4200,
+        "pci": "0002:01:00.1",
+        "pmtu": 4096
+      }
+    },
+    "spark-01": {
+      "1": {
+        "address": "198.18.126.9",
+        "device": "roceP2p1s0f0",
+        "gid_index": 5,
+        "interface": "enP2p1s0f0np0",
+        "mtu": 4200,
+        "pci": "0002:01:00.0",
+        "pmtu": 4096
+      }
+    },
+    "spark-04": {
+      "0": {
+        "address": "198.18.126.2",
+        "device": "rocep1s0f0",
+        "gid_index": 5,
+        "interface": "enp1s0f0np0",
+        "mtu": 4200,
+        "pci": "0000:01:00.0",
+        "pmtu": 4096
+      },
+      "1": {
+        "address": "198.18.126.6",
+        "device": "roceP2p1s0f0",
+        "gid_index": 5,
+        "interface": "enP2p1s0f0np0",
+        "mtu": 4200,
+        "pci": "0002:01:00.0",
+        "pmtu": 4096
+      },
+      "3": {
+        "address": "198.18.126.10",
+        "device": "roceP2p1s0f1",
+        "gid_index": 7,
+        "interface": "enP2p1s0f1np1",
+        "mtu": 4200,
+        "pci": "0002:01:00.1",
+        "pmtu": 4096
+      }
+    }
+  },
+  "cases": {
+    "same": {
+      "cables": 1,
+      "trials": [
+        {
+          "sample_overlap_ns": 3716763000,
+          "rails": {
+            "pcie0": {
+              "size_bytes": 1048576,
+              "iterations": 23296,
+              "peak_gbps": 0.0,
+              "average_gbps": 48.85,
+              "message_rate_mpps": 0.005823,
+              "load_start_ns": 1796070273973357000,
+              "sample_start_ns": 1796070275973844000,
+              "sample_end_ns": 1796070279977463000,
+              "load_end_ns": 1796070281981068000
+            },
+            "pcie2": {
+              "size_bytes": 1048576,
+              "iterations": 23552,
+              "peak_gbps": 0.0,
+              "average_gbps": 49.39,
+              "message_rate_mpps": 0.005887,
+              "load_start_ns": 1796070274260228000,
+              "sample_start_ns": 1796070276260700000,
+              "sample_end_ns": 1796070280264402000,
+              "load_end_ns": 1796070282266360000
+            }
+          },
+          "payload_gbps": 98.24000000000001,
+          "attempt": 1
+        },
+        {
+          "sample_overlap_ns": 3826817000,
+          "rails": {
+            "pcie0": {
+              "size_bytes": 1048576,
+              "iterations": 23520,
+              "peak_gbps": 0.0,
+              "average_gbps": 49.32,
+              "message_rate_mpps": 0.00588,
+              "load_start_ns": 1796070285661655000,
+              "sample_start_ns": 1796070287661847000,
+              "sample_end_ns": 1796070291662570000,
+              "load_end_ns": 1796070293664971000
+            },
+            "pcie2": {
+              "size_bytes": 1048576,
+              "iterations": 23376,
+              "peak_gbps": 0.0,
+              "average_gbps": 49.02,
+              "message_rate_mpps": 0.005843,
+              "load_start_ns": 1796070285835419000,
+              "sample_start_ns": 1796070287835753000,
+              "sample_end_ns": 1796070291837840000,
+              "load_end_ns": 1796070293839594000
+            }
+          },
+          "payload_gbps": 98.34,
+          "attempt": 2
+        },
+        {
+          "sample_overlap_ns": 3724508000,
+          "rails": {
+            "pcie0": {
+              "size_bytes": 1048576,
+              "iterations": 23296,
+              "peak_gbps": 0.0,
+              "average_gbps": 48.85,
+              "message_rate_mpps": 0.005823,
+              "load_start_ns": 1796070297695965000,
+              "sample_start_ns": 1796070299696555000,
+              "sample_end_ns": 1796070303698808000,
+              "load_end_ns": 1796070305702115000
+            },
+            "pcie2": {
+              "size_bytes": 1048576,
+              "iterations": 23408,
+              "peak_gbps": 0.0,
+              "average_gbps": 49.08,
+              "message_rate_mpps": 0.005851,
+              "load_start_ns": 1796070297418801000,
+              "sample_start_ns": 1796070299419201000,
+              "sample_end_ns": 1796070303421063000,
+              "load_end_ns": 1796070305422490000
+            }
+          },
+          "payload_gbps": 97.93,
+          "attempt": 3
+        }
+      ],
+      "failed_attempts": [],
+      "median_payload_gbps": 98.24000000000001
+    },
+    "split": {
+      "cables": 2,
+      "trials": [
+        {
+          "sample_overlap_ns": 3994986000,
+          "rails": {
+            "pcie0": {
+              "size_bytes": 1048576,
+              "iterations": 46624,
+              "peak_gbps": 0.0,
+              "average_gbps": 97.77,
+              "message_rate_mpps": 0.011655,
+              "load_start_ns": 1796070309418436000,
+              "sample_start_ns": 1796070311419168000,
+              "sample_end_ns": 1796070315421161000,
+              "load_end_ns": 1796070317422340000
+            },
+            "pcie2": {
+              "size_bytes": 1048576,
+              "iterations": 46672,
+              "peak_gbps": 0.0,
+              "average_gbps": 97.87,
+              "message_rate_mpps": 0.011667,
+              "load_start_ns": 1796070309425648000,
+              "sample_start_ns": 1796070311426175000,
+              "sample_end_ns": 1796070315427608000,
+              "load_end_ns": 1796070317428368000
+            }
+          },
+          "payload_gbps": 195.64,
+          "attempt": 1
+        },
+        {
+          "sample_overlap_ns": 3961836000,
+          "rails": {
+            "pcie0": {
+              "size_bytes": 1048576,
+              "iterations": 46704,
+              "peak_gbps": 0.0,
+              "average_gbps": 97.93,
+              "message_rate_mpps": 0.011675,
+              "load_start_ns": 1796070320794790000,
+              "sample_start_ns": 1796070322794987000,
+              "sample_end_ns": 1796070326796592000,
+              "load_end_ns": 1796070328798320000
+            },
+            "pcie2": {
+              "size_bytes": 1048576,
+              "iterations": 46848,
+              "peak_gbps": 0.0,
+              "average_gbps": 98.05,
+              "message_rate_mpps": 0.011688,
+              "load_start_ns": 1796070320746434000,
+              "sample_start_ns": 1796070322746627000,
+              "sample_end_ns": 1796070326756823000,
+              "load_end_ns": 1796070328758792000
+            }
+          },
+          "payload_gbps": 195.98000000000002,
+          "attempt": 2
+        },
+        {
+          "sample_overlap_ns": 3957382000,
+          "rails": {
+            "pcie0": {
+              "size_bytes": 1048576,
+              "iterations": 46592,
+              "peak_gbps": 0.0,
+              "average_gbps": 97.7,
+              "message_rate_mpps": 0.011647,
+              "load_start_ns": 1796070332230879000,
+              "sample_start_ns": 1796070334231202000,
+              "sample_end_ns": 1796070338232485000,
+              "load_end_ns": 1796070340232947000
+            },
+            "pcie2": {
+              "size_bytes": 1048576,
+              "iterations": 46672,
+              "peak_gbps": 0.0,
+              "average_gbps": 97.87,
+              "message_rate_mpps": 0.011667,
+              "load_start_ns": 1796070332186192000,
+              "sample_start_ns": 1796070334186410000,
+              "sample_end_ns": 1796070338188584000,
+              "load_end_ns": 1796070340190695000
+            }
+          },
+          "payload_gbps": 195.57,
+          "attempt": 3
+        }
+      ],
+      "failed_attempts": [],
+      "median_payload_gbps": 195.64
+    }
+  }
+}

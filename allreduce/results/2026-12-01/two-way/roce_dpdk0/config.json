@@ -1,0 +1,202 @@
+{
+  "transport": "plugin",
+  "rank_hosts": [
+    "spark-28a3",
+    "spark-4ed9",
+    "spark-016e",
+    "spark-7e64"
+  ],
+  "topology": {
+    "controller_host": "spark-7e64",
+    "pmtu": 4096,
+    "ranks": [
+      {
+        "host": "spark-01",
+        "control_ip": "128.253.51.210",
+        "cpu": 7,
+        "peers": {
+          "spark-02": {
+            "data_ip": "198.18.125.21",
+            "verbs": [
+              "roceP2p1s0f1",
+              1,
+              3
+            ],
+            "pci": "0002:01:00.1"
+          },
+          "spark-04": {
+            "data_ip": "198.18.125.18",
+            "verbs": [
+              "rocep1s0f0",
+              1,
+              3
+            ],
+            "pci": "0000:01:00.0"
+          }
+        }
+      },
+      {
+        "host": "spark-02",
+        "control_ip": "128.253.51.211",
+        "cpu": 7,
+        "peers": {
+          "spark-03": {
+            "data_ip": "198.18.125.29",
+            "verbs": [
+              "roceP2p1s0f1",
+              1,
+              3
+            ],
+            "pci": "0002:01:00.1"
+          },
+          "spark-01": {
+            "data_ip": "198.18.125.22",
+            "verbs": [
+              "rocep1s0f0",
+              1,
+              3
+            ],
+            "pci": "0000:01:00.0"
+          }
+        }
+      },
+      {
+        "host": "spark-03",
+        "control_ip": "128.253.51.212",
+        "cpu": 7,
+        "peers": {
+          "spark-04": {
+            "data_ip": "198.18.125.37",
+            "verbs": [
+              "roceP2p1s0f1",
+              1,
+              3
+            ],
+            "pci": "0002:01:00.1"
+          },
+          "spark-02": {
+            "data_ip": "198.18.125.30",
+            "verbs": [
+              "rocep1s0f0",
+              1,
+              3
+            ],
+            "pci": "0000:01:00.0"
+          }
+        }
+      },
+      {
+        "host": "spark-04",
+        "control_ip": "128.253.51.213",
+        "cpu": 7,
+        "peers": {
+          "spark-01": {
+            "data_ip": "198.18.125.17",
+            "verbs": [
+              "roceP2p1s0f1",
+              1,
+              3
+            ],
+            "pci": "0002:01:00.1"
+          },
+          "spark-03": {
+            "data_ip": "198.18.125.38",
+            "verbs": [
+              "rocep1s0f0",
+              1,
+              3
+            ],
+            "pci": "0000:01:00.0"
+          }
+        }
+      }
+    ]
+  },
+  "datatype": "float",
+  "operation": "sum",
+  "warmup": 2,
+  "iterations": 7,
+  "environment": {
+    "NCCL_ALGO": "Ring",
+    "NCCL_PROTO": "Simple",
+    "NCCL_MIN_NCHANNELS": "2",
+    "NCCL_MAX_NCHANNELS": "2",
+    "OCS_NCCL_TWO_WAY_RING": "1",
+    "NCCL_NET_GDR_LEVEL": "LOC",
+    "NCCL_NET_GDR_C2C": "0",
+    "NCCL_NET_GDR_READ": "0",
+    "NCCL_COLLNET_ENABLE": "0",
+    "NCCL_PXN_DISABLE": "1",
+    "NCCL_RUNTIME_CONNECT": "1",
+    "NCCL_SOCKET_IFNAME": "=enP7s7",
+    "NCCL_SOCKET_FAMILY": "AF_INET",
+    "NCCL_DEBUG": "INFO",
+    "NCCL_DEBUG_SUBSYS": "INIT,NET",
+    "NCCL_NET": "OCSRoceDpdk",
+    "NCCL_NET_PLUGIN": "/tmp/ocs-nccl-ring.fWDfNStX/dpdk/libnccl-net-ocs-verbs.so",
+    "NCCL_IB_DISABLE": "1",
+    "LD_LIBRARY_PATH": "/tmp/ocs-nccl-ring.fWDfNStX/nccl-two-way/lib:/usr/local/cuda/lib64",
+    "NCCL_COMM_ID": "128.253.51.210:29760"
+  },
+  "sizes": [
+    4096,
+    65536,
+    1048576,
+    4194304,
+    16777216,
+    67108864,
+    1073741824
+  ],
+  "repetitions": 3,
+  "dpdk_profile": {
+    "worker": "/tmp/ocs-nccl-ring.fWDfNStX/dpdk/roce_write",
+    "library_dir": "/opt/ocs-roce-app-bw/8c5058a-aggregate/lib",
+    "provider": "/tmp/ocs-nccl-ring.fWDfNStX/dpdk/provider/libroce_dpdk",
+    "worker_cpus": {
+      "tx": [
+        5,
+        6,
+        8,
+        9
+      ],
+      "rx": [
+        15,
+        16,
+        17,
+        18
+      ],
+      "previous_tx": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "next_rx": [
+        10,
+        11,
+        12,
+        13
+      ]
+    },
+    "control_port": 29749,
+    "eal": [
+      "--no-huge",
+      "--iova-mode=va",
+      "--no-telemetry",
+      "-d",
+      "/opt/ocs-roce-app-bw/8c5058a-aggregate/lib/librte_mempool_ring.so.24",
+      "-d",
+      "/opt/ocs-roce-app-bw/8c5058a-aggregate/lib/librte_net_mlx5.so.24"
+    ],
+    "direct_send": true,
+    "direct_recv": true,
+    "qps": 16,
+    "send_window": 256,
+    "tx_burst": 16,
+    "jumbo": {
+      "ethernet_mtu": 4200,
+      "page_size_kib": 2048
+    }
+  },
+  "dpdk_sudo": true
+}

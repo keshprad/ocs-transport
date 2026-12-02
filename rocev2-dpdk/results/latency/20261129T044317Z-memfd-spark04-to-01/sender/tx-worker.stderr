@@ -1,0 +1,13 @@
+EAL: Detected CPU lcores: 20
+EAL: Detected NUMA nodes: 1
+EAL: Static memory layout is selected, amount of reserved memory can be adjusted with -m or --socket-mem
+EAL: Detected shared linkage of DPDK
+EAL: Multi-process socket /tmp/ocs-verbs-lat-Fhnb6MNG/measurements/dpdk/roce-lat-m98ioyt2-tx/mp_socket
+EAL: Selected IOVA mode 'VA'
+EAL: Probe PCI driver: mlx5_pci (15b3:1021) device: 0002:01:00.1 (socket -1)
+DPDK port 0: 0002:01:00.1
+DPDK_PACKET_POOL hugepages=0 chunks=1
+DPDK_RX_MODE queue=0 mode=Vector Neon
+APP_ATTACH bytes=70400 elapsed_ns=11788491
+APP_DMA_SETUP bytes=73728 elapsed_ns=570593
+APP_PREFAULT bytes=70400 pages=18 elapsed_ns=144

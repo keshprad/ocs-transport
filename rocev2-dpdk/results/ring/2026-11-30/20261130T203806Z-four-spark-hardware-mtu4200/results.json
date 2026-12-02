@@ -1,0 +1,741 @@
+{
+  "run_id": "20261130T203806Z-four-spark-hardware-mtu4200",
+  "reservation_token": "ocs-hw-ring-gb2cE5Mc",
+  "perftest": "6.30",
+  "binary_sha256": "a0ab25e647a9eede797390161949b196a1e541dfd28b9bdda2e437a3a2305bb3",
+  "sampling_seconds": 10,
+  "endpoint_duration_seconds": 20,
+  "margin_seconds": 5,
+  "cpu_pinning": {
+    "left_pcie0": 5,
+    "right_pcie2": 16
+  },
+  "write_bytes": 1048576,
+  "qps_per_pcie_path": 1,
+  "placement": "one path per peer, right PCIe2 to the next Spark's left PCIe0",
+  "cases": {
+    "4200": {
+      "ethernet_mtu": 4200,
+      "roce_pmtu": 4096,
+      "endpoints": {
+        "spark-01": {
+          "0": {
+            "address": "198.18.125.18",
+            "device": "rocep1s0f0",
+            "gid_index": 5,
+            "interface": "enp1s0f0np0",
+            "mtu": 4200,
+            "pci": "0000:01:00.0",
+            "pmtu": 4096
+          },
+          "3": {
+            "address": "198.18.125.21",
+            "device": "roceP2p1s0f1",
+            "gid_index": 5,
+            "interface": "enP2p1s0f1np1",
+            "mtu": 4200,
+            "pci": "0002:01:00.1",
+            "pmtu": 4096
+          }
+        },
+        "spark-02": {
+          "0": {
+            "address": "198.18.125.22",
+            "device": "rocep1s0f0",
+            "gid_index": 5,
+            "interface": "enp1s0f0np0",
+            "mtu": 4200,
+            "pci": "0000:01:00.0",
+            "pmtu": 4096
+          },
+          "3": {
+            "address": "198.18.125.29",
+            "device": "roceP2p1s0f1",
+            "gid_index": 5,
+            "interface": "enP2p1s0f1np1",
+            "mtu": 4200,
+            "pci": "0002:01:00.1",
+            "pmtu": 4096
+          }
+        },
+        "spark-03": {
+          "0": {
+            "address": "198.18.125.30",
+            "device": "rocep1s0f0",
+            "gid_index": 5,
+            "interface": "enp1s0f0np0",
+            "mtu": 4200,
+            "pci": "0000:01:00.0",
+            "pmtu": 4096
+          },
+          "3": {
+            "address": "198.18.125.37",
+            "device": "roceP2p1s0f1",
+            "gid_index": 5,
+            "interface": "enP2p1s0f1np1",
+            "mtu": 4200,
+            "pci": "0002:01:00.1",
+            "pmtu": 4096
+          }
+        },
+        "spark-04": {
+          "0": {
+            "address": "198.18.125.38",
+            "device": "rocep1s0f0",
+            "gid_index": 5,
+            "interface": "enp1s0f0np0",
+            "mtu": 4200,
+            "pci": "0000:01:00.0",
+            "pmtu": 4096
+          },
+          "3": {
+            "address": "198.18.125.17",
+            "device": "roceP2p1s0f1",
+            "gid_index": 7,
+            "interface": "enP2p1s0f1np1",
+            "mtu": 4200,
+            "pci": "0002:01:00.1",
+            "pmtu": 4096
+          }
+        }
+      },
+      "trials": [
+        {
+          "clock_offset_bounds_ns": {
+            "spark-01": [
+              -3475330,
+              574984242
+            ],
+            "spark-02": [
+              -2426831,
+              530054844
+            ],
+            "spark-03": [
+              -2703006,
+              517881265
+            ],
+            "spark-04": [
+              -1491349,
+              560367169
+            ]
+          },
+          "common_sample_lower_bound_ns": 9392628409,
+          "common_sample_start_ns": 1796071337758315349,
+          "common_sample_end_ns": 1796071347150943758,
+          "common_sample_start_utc": "2026-11-30T20:42:17.758315349Z",
+          "common_sample_end_utc": "2026-11-30T20:42:27.150943758Z",
+          "all_links_load_start_utc": "2026-11-30T20:42:12.758093349Z",
+          "all_links_load_end_utc": "2026-11-30T20:42:32.152520758Z",
+          "endpoint_windows": {
+            "spark-01-to-spark-02-tx": {
+              "host": "spark-01",
+              "cpu": 16,
+              "load_start_ns": 1796071332723140000,
+              "sample_start_ns": 1796071337723451000,
+              "sample_end_ns": 1796071347725928000,
+              "load_end_ns": 1796071352727505000
+            },
+            "spark-01-to-spark-02-rx": {
+              "host": "spark-02",
+              "cpu": 5,
+              "load_start_ns": 1796071332724345000,
+              "sample_start_ns": 1796071337724680000,
+              "sample_end_ns": 1796071347726867000,
+              "load_end_ns": 1796071352728594000
+            },
+            "spark-02-to-spark-03-tx": {
+              "host": "spark-02",
+              "cpu": 16,
+              "load_start_ns": 1796071332746204000,
+              "sample_start_ns": 1796071337746696000,
+              "sample_end_ns": 1796071347750064000,
+              "load_end_ns": 1796071352754489000
+            },
+            "spark-02-to-spark-03-rx": {
+              "host": "spark-03",
+              "cpu": 5,
+              "load_start_ns": 1796071332745308000,
+              "sample_start_ns": 1796071337745515000,
+              "sample_end_ns": 1796071347747621000,
+              "load_end_ns": 1796071352748757000
+            },
+            "spark-03-to-spark-04-tx": {
+              "host": "spark-03",
+              "cpu": 16,
+              "load_start_ns": 1796071332754932000,
+              "sample_start_ns": 1796071337755494000,
+              "sample_end_ns": 1796071347756546000,
+              "load_end_ns": 1796071352757605000
+            },
+            "spark-03-to-spark-04-rx": {
+              "host": "spark-04",
+              "cpu": 5,
+              "load_start_ns": 1796071332754726000,
+              "sample_start_ns": 1796071337755287000,
+              "sample_end_ns": 1796071347757673000,
+              "load_end_ns": 1796071352759806000
+            },
+            "spark-04-to-spark-01-tx": {
+              "host": "spark-04",
+              "cpu": 16,
+              "load_start_ns": 1796071332756602000,
+              "sample_start_ns": 1796071337756824000,
+              "sample_end_ns": 1796071347758404000,
+              "load_end_ns": 1796071352760297000
+            },
+            "spark-04-to-spark-01-rx": {
+              "host": "spark-01",
+              "cpu": 5,
+              "load_start_ns": 1796071332754145000,
+              "sample_start_ns": 1796071337754343000,
+              "sample_end_ns": 1796071347757051000,
+              "load_end_ns": 1796071352758700000
+            }
+          },
+          "activity_monitor": {
+            "spark-01": {
+              "samples": 26,
+              "first_ns": 1796071331456384537,
+              "last_ns": 1796071354003992499
+            },
+            "spark-02": {
+              "samples": 27,
+              "first_ns": 1796071331428785299,
+              "last_ns": 1796071354521245477
+            },
+            "spark-03": {
+              "samples": 27,
+              "first_ns": 1796071331079094678,
+              "last_ns": 1796071354164527671
+            },
+            "spark-04": {
+              "samples": 27,
+              "first_ns": 1796071330993439523,
+              "last_ns": 1796071354480057782
+            }
+          },
+          "rails": {
+            "spark-01-to-spark-02": {
+              "aggregate": {
+                "size_bytes": 1048576,
+                "iterations": 116876,
+                "peak_gbps": 0.0,
+                "average_gbps": 196.07,
+                "message_rate_mpps": 0.023373
+              },
+              "local": {
+                "size_bytes": 1048576,
+                "iterations": 116876,
+                "peak_gbps": 0.0,
+                "average_gbps": 98.04,
+                "message_rate_mpps": 0.011687
+              },
+              "remote": {
+                "size_bytes": 1048576,
+                "iterations": 116873,
+                "peak_gbps": 0.0,
+                "average_gbps": 98.03,
+                "message_rate_mpps": 0.011686
+              }
+            },
+            "spark-02-to-spark-03": {
+              "aggregate": {
+                "size_bytes": 1048576,
+                "iterations": 116887,
+                "peak_gbps": 0.0,
+                "average_gbps": 196.08,
+                "message_rate_mpps": 0.023374
+              },
+              "local": {
+                "size_bytes": 1048576,
+                "iterations": 116887,
+                "peak_gbps": 0.0,
+                "average_gbps": 98.04,
+                "message_rate_mpps": 0.011687
+              },
+              "remote": {
+                "size_bytes": 1048576,
+                "iterations": 116873,
+                "peak_gbps": 0.0,
+                "average_gbps": 98.04,
+                "message_rate_mpps": 0.011687
+              }
+            },
+            "spark-03-to-spark-04": {
+              "aggregate": {
+                "size_bytes": 1048576,
+                "iterations": 116860,
+                "peak_gbps": 0.0,
+                "average_gbps": 196.06,
+                "message_rate_mpps": 0.023372
+              },
+              "local": {
+                "size_bytes": 1048576,
+                "iterations": 116860,
+                "peak_gbps": 0.0,
+                "average_gbps": 98.02,
+                "message_rate_mpps": 0.011685
+              },
+              "remote": {
+                "size_bytes": 1048576,
+                "iterations": 116875,
+                "peak_gbps": 0.0,
+                "average_gbps": 98.04,
+                "message_rate_mpps": 0.011687
+              }
+            },
+            "spark-04-to-spark-01": {
+              "aggregate": {
+                "size_bytes": 1048576,
+                "iterations": 116866,
+                "peak_gbps": 0.0,
+                "average_gbps": 196.07,
+                "message_rate_mpps": 0.023373
+              },
+              "local": {
+                "size_bytes": 1048576,
+                "iterations": 116866,
+                "peak_gbps": 0.0,
+                "average_gbps": 98.03,
+                "message_rate_mpps": 0.011686
+              },
+              "remote": {
+                "size_bytes": 1048576,
+                "iterations": 116880,
+                "peak_gbps": 0.0,
+                "average_gbps": 98.04,
+                "message_rate_mpps": 0.011687
+              }
+            }
+          },
+          "payload_gbps": 784.28,
+          "attempt": 1
+        },
+        {
+          "clock_offset_bounds_ns": {
+            "spark-01": [
+              -3754416,
+              532639647
+            ],
+            "spark-02": [
+              -3241241,
+              567420484
+            ],
+            "spark-03": [
+              -2819110,
+              540678050
+            ],
+            "spark-04": [
+              -1450902,
+              558912977
+            ]
+          },
+          "common_sample_lower_bound_ns": 9410871782,
+          "common_sample_start_ns": 1796071370906260241,
+          "common_sample_end_ns": 1796071380317132023,
+          "common_sample_start_utc": "2026-11-30T20:42:50.906260241Z",
+          "common_sample_end_utc": "2026-11-30T20:43:00.317132023Z",
+          "all_links_load_start_utc": "2026-11-30T20:42:45.905762241Z",
+          "all_links_load_end_utc": "2026-11-30T20:43:05.321320023Z",
+          "endpoint_windows": {
+            "spark-01-to-spark-02-tx": {
+              "host": "spark-01",
+              "cpu": 16,
+              "load_start_ns": 1796071365900737000,
+              "sample_start_ns": 1796071370901025000,
+              "sample_end_ns": 1796071380901750000,
+              "load_end_ns": 1796071385902356000
+            },
+            "spark-01-to-spark-02-rx": {
+              "host": "spark-02",
+              "cpu": 5,
+              "load_start_ns": 1796071365902521000,
+              "sample_start_ns": 1796071370903019000,
+              "sample_end_ns": 1796071380903625000,
+              "load_end_ns": 1796071385904181000
+            },
+            "spark-02-to-spark-03-tx": {
+              "host": "spark-02",
+              "cpu": 16,
+              "load_start_ns": 1796071365890473000,
+              "sample_start_ns": 1796071370890846000,
+              "sample_end_ns": 1796071380891814000,
+              "load_end_ns": 1796071385892505000
+            },
+            "spark-02-to-spark-03-rx": {
+              "host": "spark-03",
+              "cpu": 5,
+              "load_start_ns": 1796071365888213000,
+              "sample_start_ns": 1796071370888397000,
+              "sample_end_ns": 1796071380890623000,
+              "load_end_ns": 1796071385893547000
+            },
+            "spark-03-to-spark-04-tx": {
+              "host": "spark-03",
+              "cpu": 16,
+              "load_start_ns": 1796071365873370000,
+              "sample_start_ns": 1796071370873774000,
+              "sample_end_ns": 1796071380876035000,
+              "load_end_ns": 1796071385877554000
+            },
+            "spark-03-to-spark-04-rx": {
+              "host": "spark-04",
+              "cpu": 5,
+              "load_start_ns": 1796071365872702000,
+              "sample_start_ns": 1796071370873174000,
+              "sample_end_ns": 1796071380876045000,
+              "load_end_ns": 1796071385880233000
+            },
+            "spark-04-to-spark-01-tx": {
+              "host": "spark-04",
+              "cpu": 16,
+              "load_start_ns": 1796071365898401000,
+              "sample_start_ns": 1796071370898714000,
+              "sample_end_ns": 1796071380901669000,
+              "load_end_ns": 1796071385904196000
+            },
+            "spark-04-to-spark-01-rx": {
+              "host": "spark-01",
+              "cpu": 5,
+              "load_start_ns": 1796071365895262000,
+              "sample_start_ns": 1796071370895600000,
+              "sample_end_ns": 1796071380896797000,
+              "load_end_ns": 1796071385897527000
+            }
+          },
+          "activity_monitor": {
+            "spark-01": {
+              "samples": 27,
+              "first_ns": 1796071363970804094,
+              "last_ns": 1796071387414228281
+            },
+            "spark-02": {
+              "samples": 27,
+              "first_ns": 1796071364289889956,
+              "last_ns": 1796071387383492010
+            },
+            "spark-03": {
+              "samples": 27,
+              "first_ns": 1796071363941526083,
+              "last_ns": 1796071387050827359
+            },
+            "spark-04": {
+              "samples": 26,
+              "first_ns": 1796071364757721195,
+              "last_ns": 1796071387388035334
+            }
+          },
+          "rails": {
+            "spark-01-to-spark-02": {
+              "aggregate": {
+                "size_bytes": 1048576,
+                "iterations": 116856,
+                "peak_gbps": 0.0,
+                "average_gbps": 196.05,
+                "message_rate_mpps": 0.023371
+              },
+              "local": {
+                "size_bytes": 1048576,
+                "iterations": 116856,
+                "peak_gbps": 0.0,
+                "average_gbps": 98.02,
+                "message_rate_mpps": 0.011685
+              },
+              "remote": {
+                "size_bytes": 1048576,
+                "iterations": 116855,
+                "peak_gbps": 0.0,
+                "average_gbps": 98.02,
+                "message_rate_mpps": 0.011685
+              }
+            },
+            "spark-02-to-spark-03": {
+              "aggregate": {
+                "size_bytes": 1048576,
+                "iterations": 116859,
+                "peak_gbps": 0.0,
+                "average_gbps": 196.06,
+                "message_rate_mpps": 0.023372
+              },
+              "local": {
+                "size_bytes": 1048576,
+                "iterations": 116859,
+                "peak_gbps": 0.0,
+                "average_gbps": 98.03,
+                "message_rate_mpps": 0.011686
+              },
+              "remote": {
+                "size_bytes": 1048576,
+                "iterations": 116874,
+                "peak_gbps": 0.0,
+                "average_gbps": 98.03,
+                "message_rate_mpps": 0.011687
+              }
+            },
+            "spark-03-to-spark-04": {
+              "aggregate": {
+                "size_bytes": 1048576,
+                "iterations": 116874,
+                "peak_gbps": 0.0,
+                "average_gbps": 196.07,
+                "message_rate_mpps": 0.023373
+              },
+              "local": {
+                "size_bytes": 1048576,
+                "iterations": 116874,
+                "peak_gbps": 0.0,
+                "average_gbps": 98.04,
+                "message_rate_mpps": 0.011687
+              },
+              "remote": {
+                "size_bytes": 1048576,
+                "iterations": 116880,
+                "peak_gbps": 0.0,
+                "average_gbps": 98.03,
+                "message_rate_mpps": 0.011687
+              }
+            },
+            "spark-04-to-spark-01": {
+              "aggregate": {
+                "size_bytes": 1048576,
+                "iterations": 116881,
+                "peak_gbps": 0.0,
+                "average_gbps": 196.07,
+                "message_rate_mpps": 0.023373
+              },
+              "local": {
+                "size_bytes": 1048576,
+                "iterations": 116881,
+                "peak_gbps": 0.0,
+                "average_gbps": 98.04,
+                "message_rate_mpps": 0.011688
+              },
+              "remote": {
+                "size_bytes": 1048576,
+                "iterations": 116862,
+                "peak_gbps": 0.0,
+                "average_gbps": 98.03,
+                "message_rate_mpps": 0.011686
+              }
+            }
+          },
+          "payload_gbps": 784.25,
+          "attempt": 2
+        },
+        {
+          "clock_offset_bounds_ns": {
+            "spark-01": [
+              -3654467,
+              569781787
+            ],
+            "spark-02": [
+              -2157423,
+              557621757
+            ],
+            "spark-03": [
+              -2994510,
+              544163761
+            ],
+            "spark-04": [
+              -1657894,
+              573316718
+            ]
+          },
+          "common_sample_lower_bound_ns": 9393342815,
+          "common_sample_start_ns": 1796071399096267467,
+          "common_sample_end_ns": 1796071408489610282,
+          "common_sample_start_utc": "2026-11-30T20:43:19.096267467Z",
+          "common_sample_end_utc": "2026-11-30T20:43:28.489610282Z",
+          "all_links_load_start_utc": "2026-11-30T20:43:14.095673467Z",
+          "all_links_load_end_utc": "2026-11-30T20:43:33.490713243Z",
+          "endpoint_windows": {
+            "spark-01-to-spark-02-tx": {
+              "host": "spark-01",
+              "cpu": 16,
+              "load_start_ns": 1796071394068104000,
+              "sample_start_ns": 1796071399068468000,
+              "sample_end_ns": 1796071409070035000,
+              "load_end_ns": 1796071414072809000
+            },
+            "spark-01-to-spark-02-rx": {
+              "host": "spark-02",
+              "cpu": 5,
+              "load_start_ns": 1796071394069554000,
+              "sample_start_ns": 1796071399070048000,
+              "sample_end_ns": 1796071409073839000,
+              "load_end_ns": 1796071414077292000
+            },
+            "spark-02-to-spark-03-tx": {
+              "host": "spark-02",
+              "cpu": 16,
+              "load_start_ns": 1796071394046652000,
+              "sample_start_ns": 1796071399046832000,
+              "sample_end_ns": 1796071409047769000,
+              "load_end_ns": 1796071414048335000
+            },
+            "spark-02-to-spark-03-rx": {
+              "host": "spark-03",
+              "cpu": 5,
+              "load_start_ns": 1796071394045572000,
+              "sample_start_ns": 1796071399046136000,
+              "sample_end_ns": 1796071409049987000,
+              "load_end_ns": 1796071414054114000
+            },
+            "spark-03-to-spark-04-tx": {
+              "host": "spark-03",
+              "cpu": 16,
+              "load_start_ns": 1796071394060965000,
+              "sample_start_ns": 1796071399061147000,
+              "sample_end_ns": 1796071409061717000,
+              "load_end_ns": 1796071414064494000
+            },
+            "spark-03-to-spark-04-rx": {
+              "host": "spark-04",
+              "cpu": 5,
+              "load_start_ns": 1796071394061778000,
+              "sample_start_ns": 1796071399062069000,
+              "sample_end_ns": 1796071409062927000,
+              "load_end_ns": 1796071414065042000
+            },
+            "spark-04-to-spark-01-tx": {
+              "host": "spark-04",
+              "cpu": 16,
+              "load_start_ns": 1796071394092983000,
+              "sample_start_ns": 1796071399093554000,
+              "sample_end_ns": 1796071409096977000,
+              "load_end_ns": 1796071414101421000
+            },
+            "spark-04-to-spark-01-rx": {
+              "host": "spark-01",
+              "cpu": 5,
+              "load_start_ns": 1796071394092019000,
+              "sample_start_ns": 1796071399092613000,
+              "sample_end_ns": 1796071409096094000,
+              "load_end_ns": 1796071414097533000
+            }
+          },
+          "activity_monitor": {
+            "spark-01": {
+              "samples": 26,
+              "first_ns": 1796071392858481411,
+              "last_ns": 1796071415406693222
+            },
+            "spark-02": {
+              "samples": 27,
+              "first_ns": 1796071392720460546,
+              "last_ns": 1796071415842986411
+            },
+            "spark-03": {
+              "samples": 27,
+              "first_ns": 1796071392392521927,
+              "last_ns": 1796071415480991260
+            },
+            "spark-04": {
+              "samples": 27,
+              "first_ns": 1796071392097000564,
+              "last_ns": 1796071415640859022
+            }
+          },
+          "rails": {
+            "spark-01-to-spark-02": {
+              "aggregate": {
+                "size_bytes": 1048576,
+                "iterations": 116866,
+                "peak_gbps": 0.0,
+                "average_gbps": 196.08,
+                "message_rate_mpps": 0.023374
+              },
+              "local": {
+                "size_bytes": 1048576,
+                "iterations": 116866,
+                "peak_gbps": 0.0,
+                "average_gbps": 98.03,
+                "message_rate_mpps": 0.011686
+              },
+              "remote": {
+                "size_bytes": 1048576,
+                "iterations": 116891,
+                "peak_gbps": 0.0,
+                "average_gbps": 98.05,
+                "message_rate_mpps": 0.011688
+              }
+            },
+            "spark-02-to-spark-03": {
+              "aggregate": {
+                "size_bytes": 1048576,
+                "iterations": 116859,
+                "peak_gbps": 0.0,
+                "average_gbps": 196.08,
+                "message_rate_mpps": 0.023374
+              },
+              "local": {
+                "size_bytes": 1048576,
+                "iterations": 116859,
+                "peak_gbps": 0.0,
+                "average_gbps": 98.03,
+                "message_rate_mpps": 0.011686
+              },
+              "remote": {
+                "size_bytes": 1048576,
+                "iterations": 116894,
+                "peak_gbps": 0.0,
+                "average_gbps": 98.05,
+                "message_rate_mpps": 0.011689
+              }
+            },
+            "spark-03-to-spark-04": {
+              "aggregate": {
+                "size_bytes": 1048576,
+                "iterations": 116855,
+                "peak_gbps": 0.0,
+                "average_gbps": 196.05,
+                "message_rate_mpps": 0.02337
+              },
+              "local": {
+                "size_bytes": 1048576,
+                "iterations": 116855,
+                "peak_gbps": 0.0,
+                "average_gbps": 98.02,
+                "message_rate_mpps": 0.011685
+              },
+              "remote": {
+                "size_bytes": 1048576,
+                "iterations": 116858,
+                "peak_gbps": 0.0,
+                "average_gbps": 98.02,
+                "message_rate_mpps": 0.011685
+              }
+            },
+            "spark-04-to-spark-01": {
+              "aggregate": {
+                "size_bytes": 1048576,
+                "iterations": 116888,
+                "peak_gbps": 0.0,
+                "average_gbps": 196.1,
+                "message_rate_mpps": 0.023377
+              },
+              "local": {
+                "size_bytes": 1048576,
+                "iterations": 116888,
+                "peak_gbps": 0.0,
+                "average_gbps": 98.05,
+                "message_rate_mpps": 0.011688
+              },
+              "remote": {
+                "size_bytes": 1048576,
+                "iterations": 116892,
+                "peak_gbps": 0.0,
+                "average_gbps": 98.05,
+                "message_rate_mpps": 0.011689
+              }
+            }
+          },
+          "payload_gbps": 784.3100000000001,
+          "attempt": 3
+        }
+      ],
+      "failed_attempts": [],
+      "median_payload_gbps": 784.28
+    }
+  }
+}

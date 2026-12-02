@@ -1,0 +1,1 @@
+timeout 65 taskset -c 0 /home/rkp64/.codex/worktrees/rocev2-dpdk/ocs-transport-live/rocev2-dpdk/results/latency/20261128T221030Z-native-spark04-to-01/roce_verbs_write tx 64 127.0.0.1 29783 198.18.94.2 1024 roceP2p1s0f1 1 3 --completion-latency 1100

@@ -1,0 +1,15 @@
+{
+  "mode": "tx",
+  "host": "spark-7e64",
+  "kernel": "7.0.0-1025-nvidia",
+  "size": 64,
+  "warmup": 100,
+  "samples": 1000,
+  "pmtu": 1024,
+  "binary_sha256": {
+    "roce_write": "09b56f6044a8f731d2cf5065dbe6f9f6f1d540eb66dfefca08291458e8720089",
+    "roce_app_write": "ebb6f5b3769044eef6d8da667bae34d294494071aca3c06c4d568d92a3a28128"
+  },
+  "transport": "roce_dpdk0",
+  "app_cpu": 1
+}

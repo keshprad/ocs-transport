@@ -1,0 +1,5 @@
+application listener ready
+control listener ready
+WRITE verified: 70400 bytes, 1100 packets
+BANDWIDTH role=rx payload_bytes=70400 elapsed_ns=13821602 thread_cpu_ns=13820784 payload_gbps=0.041 poll_cores=1.000 writes=1100 qps=1 workers=1 start_ns=227287780508676 poll_minor_faults=2 poll_major_faults=0
+PORT_STATS rx_packets=1100 tx_packets=1100 missed=0 rx_errors=0 tx_errors=0 rx_nombuf=0

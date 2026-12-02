@@ -1,0 +1,16 @@
+{
+  "mode": "rx",
+  "host": "spark-28a3",
+  "kernel": "7.0.0-1025-nvidia",
+  "size": 64,
+  "warmup": 100,
+  "samples": 1000,
+  "pmtu": 1024,
+  "binary_sha256": {
+    "roce_write": "98aef3aca0669a24e6cf9fdbbe00f04b48be6903d56197a5f70109b5245b4b95",
+    "roce_app_write": "af16144e09577c22b23ed523c446c3e1c3ab080b1f777f2fb4088b01237c9f63"
+  },
+  "transport": "memfd",
+  "memfd_app_latency": true,
+  "app_cpu": 11
+}
