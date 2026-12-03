@@ -75,13 +75,19 @@ allocation failures. The memfd trials recorded four READ retries in total.
 The two verbs profiles recorded zero retries.
 [WRITE default and memfd comparison](../../ring/2026-11-29/full-duplex-four-spark-verbs-sg/comparison.json) · [WRITE inline comparison](../../ring/2026-12-01/four-spark-verbs-inline/inline/inline-comparison.json)
 
-### Native one-cable control
+### Native hardware controls
 
-The first three native trials measured a one-cable MTU 1500 median of
-92.62 Gb/s, with a range of 92.61–92.66 Gb/s. Perftest 6.30 used 16 RC QPs
-per rail and verified sample overlap across both rails. The data-port
-snapshots matched before and after the sweep on all four hosts.
-[Results](hardware-1500/same/results.json) · [Logs and port snapshots](hardware-1500/same-endpoints.tar.gz)
+Perftest 6.30 used 16 RC QPs per rail in the one-way tests and one
+bidirectional QP per ring link. The sample windows overlapped across all
+measured links. The data-port snapshots matched before and after each
+sweep on all four hosts.
+
+| Layout | Ethernet MTU | READ median (range), Gb/s | Evidence |
+| --- | ---: | ---: | --- |
+| One cable | 1500 | 92.62 (92.61–92.66) | [Results](hardware-1500/same/results.json) · [Logs](hardware-1500/same-endpoints.tar.gz) |
+| Two cables | 1500 | 185.21 (185.19–185.24) | [Results](hardware-1500/split/results.json) · [Logs](hardware-1500/split-and-ring-endpoints.tar.gz) |
+| Four-Spark ring | 1500 | 605.96 (605.78–606.07) | [Results](hardware-1500/ring/results.json) · [Logs](hardware-1500/split-and-ring-endpoints.tar.gz) |
+| One cable | 4200 | 98.09 (98.08–98.10) | [Results](hardware-4200/same/results.json) · [Logs](hardware-4200/same-endpoints.tar.gz) |
 
 The original bandwidth charts cover the measured DPDK profiles. The
 full slide chart also requires the remaining native controls and the two

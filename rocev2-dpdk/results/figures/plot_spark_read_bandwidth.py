@@ -139,10 +139,7 @@ def slide_ring_data(run):
     return groups
 
 
-def full_slide(run, output):
-    # Read and validate both charts before saving either one.
-    series, groups = slide_one_way_data(run)
-    ring_groups = slide_ring_data(run)
+def draw_slide_one_way(output, series, groups):
     fig, ax = plt.subplots(figsize=(COLUMN, 2.58))
     fig.subplots_adjust(left=0.16, right=0.99, top=0.60, bottom=0.17)
     for group, measurements in enumerate(groups):
@@ -157,6 +154,8 @@ def full_slide(run, output):
                labelspacing=0.14, handlelength=1.6)
     save(fig, "spark-one-way-read-goodput", output, provenance="Aggregate READ payload goodput leaving Spark-04.")
 
+
+def draw_slide_ring(output, ring_groups):
     fig, ax = plt.subplots(figsize=(COLUMN, 2.56))
     fig.subplots_adjust(left=0.16, right=0.99, bottom=0.33, top=0.85)
     fig.text(0.57, 0.97, "Four-Spark full-duplex READ ring", weight="bold", ha="center", va="top")
@@ -174,6 +173,16 @@ def full_slide(run, output):
         ax.text((left + right) / 2, -0.305, label, transform=transform, ha="center", va="top")
     save(fig, "spark-full-duplex-read-goodput", output,
          provenance="Payload goodput during synchronized traffic on all eight directions, divided by four Sparks.")
+
+
+def full_slide(run, output, chart):
+    # Validate every requested chart before saving any figures.
+    one_way_data = slide_one_way_data(run) if chart in ("one-way", "both") else None
+    ring_data = slide_ring_data(run) if chart in ("ring", "both") else None
+    if one_way_data:
+        draw_slide_one_way(output, *one_way_data)
+    if ring_data:
+        draw_slide_ring(output, ring_data)
 
 
 def memif_preview(path, output):
@@ -217,7 +226,7 @@ if __name__ == "__main__":
         if args.memif:
             memif_preview(args.run, args.output)
         elif args.full_slide:
-            full_slide(args.run, args.output)
+            full_slide(args.run, args.output, args.chart)
         else:
             if args.chart in ("one-way", "both"):
                 one_way(args.run, args.output)

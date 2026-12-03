@@ -1,0 +1,92 @@
+{
+  "operation": "read",
+  "transport": "hardware",
+  "case": "split",
+  "ethernet_mtu": 1500,
+  "trials": [
+    {
+      "sample_overlap_us": 3988747,
+      "payload_gbps": 185.19,
+      "rails": {
+        "0": {
+          "requester": {
+            "aggregate": {
+              "size_bytes": 1048576,
+              "iterations": 44265,
+              "peak_gbps": 0.0,
+              "average_gbps": 92.6,
+              "message_rate_mpps": 0.011039
+            }
+          }
+        },
+        "1": {
+          "requester": {
+            "aggregate": {
+              "size_bytes": 1048576,
+              "iterations": 44154,
+              "peak_gbps": 0.0,
+              "average_gbps": 92.59,
+              "message_rate_mpps": 0.011038
+            }
+          }
+        }
+      }
+    },
+    {
+      "sample_overlap_us": 3940127,
+      "payload_gbps": 185.20999999999998,
+      "rails": {
+        "0": {
+          "requester": {
+            "aggregate": {
+              "size_bytes": 1048576,
+              "iterations": 44163,
+              "peak_gbps": 0.0,
+              "average_gbps": 92.61,
+              "message_rate_mpps": 0.01104
+            }
+          }
+        },
+        "1": {
+          "requester": {
+            "aggregate": {
+              "size_bytes": 1048576,
+              "iterations": 44161,
+              "peak_gbps": 0.0,
+              "average_gbps": 92.6,
+              "message_rate_mpps": 0.011039
+            }
+          }
+        }
+      }
+    },
+    {
+      "sample_overlap_us": 3946940,
+      "payload_gbps": 185.24,
+      "rails": {
+        "0": {
+          "requester": {
+            "aggregate": {
+              "size_bytes": 1048576,
+              "iterations": 44163,
+              "peak_gbps": 0.0,
+              "average_gbps": 92.61,
+              "message_rate_mpps": 0.01104
+            }
+          }
+        },
+        "1": {
+          "requester": {
+            "aggregate": {
+              "size_bytes": 1048576,
+              "iterations": 44175,
+              "peak_gbps": 0.0,
+              "average_gbps": 92.63,
+              "message_rate_mpps": 0.011043
+            }
+          }
+        }
+      }
+    }
+  ]
+}
