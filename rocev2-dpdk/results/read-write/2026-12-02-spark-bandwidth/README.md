@@ -58,9 +58,34 @@ with the ring services stopped and the temporary overrides removed.
 
 [Full-duplex PDF](spark-full-duplex-read-goodput.pdf) · [PNG](spark-full-duplex-read-goodput.png)
 
-The bandwidth charts cover the measured DPDK profiles. Hardware, mixed
-hardware/DPDK, and memfd variants of the physical READ bandwidth trials
-remain unmeasured.
+### Shared-interval DPDK ring runs for slide 130
+
+Each profile verified 128 GiB per trial. The receiving-port histogram
+counts 4,096-byte READ payloads during the common interval across all
+eight active directions, using the WRITE slide's sampling method.
+
+| Profile | READ median (range), Gb/s per Spark | Archived WRITE median, Gb/s per Spark | READ trials |
+| --- | ---: | ---: | --- |
+| `roce_dpdk0`, default | 175.60 (175.47–175.81) | 178.82 | [Results](ring-default/ring/results.json) · [Logs](ring-default/endpoints.tar.gz) |
+| `roce_dpdk0`, inline | 176.50 (176.45–176.51) | 195.94 | [Results](ring-inline/ring/results.json) · [Logs](ring-inline/endpoints.tar.gz) |
+| memfd | 175.65 (174.82–176.12) | 178.88 | [Results](ring-memfd/ring/results.json) · [Logs](ring-memfd/endpoints.tar.gz) |
+
+The nine trials had zero port misses, RX errors, TX errors, and mbuf
+allocation failures. The memfd trials recorded four READ retries in total.
+The two verbs profiles recorded zero retries.
+[WRITE default and memfd comparison](../../ring/2026-11-29/full-duplex-four-spark-verbs-sg/comparison.json) · [WRITE inline comparison](../../ring/2026-12-01/four-spark-verbs-inline/inline/inline-comparison.json)
+
+### Native one-cable control
+
+The first three native trials measured a one-cable MTU 1500 median of
+92.62 Gb/s, with a range of 92.61–92.66 Gb/s. Perftest 6.30 used 16 RC QPs
+per rail and verified sample overlap across both rails. The data-port
+snapshots matched before and after the sweep on all four hosts.
+[Results](hardware-1500/same/results.json) · [Logs and port snapshots](hardware-1500/same-endpoints.tar.gz)
+
+The original bandwidth charts cover the measured DPDK profiles. The
+full slide chart also requires the remaining native controls and the two
+mixed hardware/DPDK series.
 
 ## Regenerate the bandwidth charts
 

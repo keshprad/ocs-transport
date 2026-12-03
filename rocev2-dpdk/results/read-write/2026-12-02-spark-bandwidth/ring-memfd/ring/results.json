@@ -1,0 +1,1524 @@
+{
+  "operation": "read",
+  "case": "ring",
+  "ethernet_mtu": 4200,
+  "tx_inline": false,
+  "trials": [
+    {
+      "verified_payload_bytes": 137438953472,
+      "gate": {
+        "spark-01": {
+          "controller_sent_ns": 346507302320897,
+          "controller_write_done_ns": 346507302331921,
+          "sender_gate_ns": 347312610261660,
+          "controller_received_ns": 346507303645753
+        },
+        "spark-02": {
+          "controller_sent_ns": 346507302333809,
+          "controller_write_done_ns": 346507302337473,
+          "sender_gate_ns": 346433334181477,
+          "controller_received_ns": 346507303656137
+        },
+        "spark-03": {
+          "controller_sent_ns": 346507302337873,
+          "controller_write_done_ns": 346507302350113,
+          "sender_gate_ns": 346496340444048,
+          "controller_received_ns": 346507303660585
+        },
+        "spark-04": {
+          "controller_sent_ns": 346507302350369,
+          "controller_write_done_ns": 346507302353873,
+          "sender_gate_ns": 346507352388529,
+          "controller_received_ns": 346507303664873
+        }
+      },
+      "overlap_lower_bound_ns": 1434718185,
+      "aggregate_payload_gbps_bounds": [
+        639.4059618066393,
+        639.9271894388348
+      ],
+      "links": {
+        "spark-02-to-spark-01-29132": {
+          "requester": {
+            "role": "tx",
+            "payload_bytes": "17179869184",
+            "elapsed_ns": "1436088922",
+            "thread_cpu_ns": "5709481360",
+            "payload_gbps": "95.704",
+            "poll_cores": "3.976",
+            "writes": "1024",
+            "qps": "16",
+            "workers": "4",
+            "start_ns": "347312610590074",
+            "poll_minor_faults": "34",
+            "poll_major_faults": "0",
+            "operation": "read",
+            "read_depth": "1",
+            "send_window": "256",
+            "tx_burst": "16",
+            "tx_mode": "copy",
+            "port_stats": {
+              "rx_packets": 4194308,
+              "tx_packets": 16384,
+              "missed": 0,
+              "rx_errors": 0,
+              "tx_errors": 0,
+              "rx_nombuf": 0
+            },
+            "retries": 0
+          },
+          "responder": {
+            "role": "rx",
+            "payload_bytes": "17179869184",
+            "elapsed_ns": "1435025247",
+            "thread_cpu_ns": "5740065600",
+            "payload_gbps": "95.775",
+            "poll_cores": "4.000",
+            "writes": "1024",
+            "qps": "16",
+            "workers": "4",
+            "start_ns": "346433335529053",
+            "poll_minor_faults": "5",
+            "poll_major_faults": "0",
+            "operation": "read",
+            "read_depth": "1",
+            "send_window": "256",
+            "tx_burst": "16",
+            "tx_mode": "scatter-gather",
+            "port_stats": {
+              "rx_packets": 16408,
+              "tx_packets": 4194304,
+              "missed": 0,
+              "rx_errors": 0,
+              "tx_errors": 0,
+              "rx_nombuf": 0
+            }
+          }
+        },
+        "spark-03-to-spark-02-29133": {
+          "requester": {
+            "role": "tx",
+            "payload_bytes": "17179869184",
+            "elapsed_ns": "1453192518",
+            "thread_cpu_ns": "5750108992",
+            "payload_gbps": "94.577",
+            "poll_cores": "3.957",
+            "writes": "1024",
+            "qps": "16",
+            "workers": "4",
+            "start_ns": "346433334430686",
+            "poll_minor_faults": "32",
+            "poll_major_faults": "0",
+            "operation": "read",
+            "read_depth": "1",
+            "send_window": "256",
+            "tx_burst": "16",
+            "tx_mode": "copy",
+            "port_stats": {
+              "rx_packets": 4194308,
+              "tx_packets": 16384,
+              "missed": 0,
+              "rx_errors": 0,
+              "tx_errors": 0,
+              "rx_nombuf": 0
+            },
+            "retries": 0
+          },
+          "responder": {
+            "role": "rx",
+            "payload_bytes": "17179869184",
+            "elapsed_ns": "1452097001",
+            "thread_cpu_ns": "5808197120",
+            "payload_gbps": "94.649",
+            "poll_cores": "4.000",
+            "writes": "1024",
+            "qps": "16",
+            "workers": "4",
+            "start_ns": "346496341278429",
+            "poll_minor_faults": "5",
+            "poll_major_faults": "0",
+            "operation": "read",
+            "read_depth": "1",
+            "send_window": "256",
+            "tx_burst": "16",
+            "tx_mode": "scatter-gather",
+            "port_stats": {
+              "rx_packets": 16409,
+              "tx_packets": 4194304,
+              "missed": 0,
+              "rx_errors": 0,
+              "tx_errors": 0,
+              "rx_nombuf": 0
+            }
+          }
+        },
+        "spark-04-to-spark-03-29413": {
+          "requester": {
+            "role": "tx",
+            "payload_bytes": "17179869184",
+            "elapsed_ns": "1456980324",
+            "thread_cpu_ns": "5738867744",
+            "payload_gbps": "94.331",
+            "poll_cores": "3.939",
+            "writes": "1024",
+            "qps": "16",
+            "workers": "4",
+            "start_ns": "346496340626105",
+            "poll_minor_faults": "31",
+            "poll_major_faults": "0",
+            "operation": "read",
+            "read_depth": "1",
+            "send_window": "256",
+            "tx_burst": "16",
+            "tx_mode": "copy",
+            "port_stats": {
+              "rx_packets": 4194321,
+              "tx_packets": 16388,
+              "missed": 0,
+              "rx_errors": 0,
+              "tx_errors": 0,
+              "rx_nombuf": 0
+            },
+            "retries": 4
+          },
+          "responder": {
+            "role": "rx",
+            "payload_bytes": "17179869184",
+            "elapsed_ns": "1456524380",
+            "thread_cpu_ns": "5806880192",
+            "payload_gbps": "94.361",
+            "poll_cores": "3.987",
+            "writes": "1024",
+            "qps": "16",
+            "workers": "4",
+            "start_ns": "346507353270315",
+            "poll_minor_faults": "7",
+            "poll_major_faults": "0",
+            "operation": "read",
+            "read_depth": "1",
+            "send_window": "256",
+            "tx_burst": "16",
+            "tx_mode": "scatter-gather",
+            "port_stats": {
+              "rx_packets": 16412,
+              "tx_packets": 4194316,
+              "missed": 0,
+              "rx_errors": 0,
+              "tx_errors": 0,
+              "rx_nombuf": 0
+            }
+          }
+        },
+        "spark-01-to-spark-04-29131": {
+          "requester": {
+            "role": "tx",
+            "payload_bytes": "17179869184",
+            "elapsed_ns": "1461054327",
+            "thread_cpu_ns": "5726945840",
+            "payload_gbps": "94.068",
+            "poll_cores": "3.920",
+            "writes": "1024",
+            "qps": "16",
+            "workers": "4",
+            "start_ns": "346507352625191",
+            "poll_minor_faults": "33",
+            "poll_major_faults": "0",
+            "operation": "read",
+            "read_depth": "1",
+            "send_window": "256",
+            "tx_burst": "16",
+            "tx_mode": "copy",
+            "port_stats": {
+              "rx_packets": 4194324,
+              "tx_packets": 16384,
+              "missed": 0,
+              "rx_errors": 0,
+              "tx_errors": 0,
+              "rx_nombuf": 0
+            },
+            "retries": 0
+          },
+          "responder": {
+            "role": "rx",
+            "payload_bytes": "17179869184",
+            "elapsed_ns": "1460337512",
+            "thread_cpu_ns": "5841077136",
+            "payload_gbps": "94.115",
+            "poll_cores": "4.000",
+            "writes": "1024",
+            "qps": "16",
+            "workers": "4",
+            "start_ns": "347312610492953",
+            "poll_minor_faults": "5",
+            "poll_major_faults": "0",
+            "operation": "read",
+            "read_depth": "1",
+            "send_window": "256",
+            "tx_burst": "16",
+            "tx_mode": "scatter-gather",
+            "port_stats": {
+              "rx_packets": 16420,
+              "tx_packets": 4194304,
+              "missed": 0,
+              "rx_errors": 0,
+              "tx_errors": 0,
+              "rx_nombuf": 0
+            }
+          }
+        },
+        "spark-01-to-spark-02-28874": {
+          "requester": {
+            "role": "tx",
+            "payload_bytes": "17179869184",
+            "elapsed_ns": "1690524923",
+            "thread_cpu_ns": "6640826288",
+            "payload_gbps": "81.300",
+            "poll_cores": "3.928",
+            "writes": "1024",
+            "qps": "16",
+            "workers": "4",
+            "start_ns": "346433334355599",
+            "poll_minor_faults": "32",
+            "poll_major_faults": "0",
+            "operation": "read",
+            "read_depth": "1",
+            "send_window": "256",
+            "tx_burst": "16",
+            "tx_mode": "copy",
+            "port_stats": {
+              "rx_packets": 4194309,
+              "tx_packets": 16384,
+              "missed": 0,
+              "rx_errors": 0,
+              "tx_errors": 0,
+              "rx_nombuf": 0
+            },
+            "retries": 0
+          },
+          "responder": {
+            "role": "rx",
+            "payload_bytes": "17179869184",
+            "elapsed_ns": "1689453181",
+            "thread_cpu_ns": "6757610096",
+            "payload_gbps": "81.351",
+            "poll_cores": "4.000",
+            "writes": "1024",
+            "qps": "16",
+            "workers": "4",
+            "start_ns": "347312610913869",
+            "poll_minor_faults": "8",
+            "poll_major_faults": "0",
+            "operation": "read",
+            "read_depth": "1",
+            "send_window": "256",
+            "tx_burst": "16",
+            "tx_mode": "scatter-gather",
+            "port_stats": {
+              "rx_packets": 16402,
+              "tx_packets": 4194304,
+              "missed": 0,
+              "rx_errors": 0,
+              "tx_errors": 0,
+              "rx_nombuf": 0
+            }
+          }
+        },
+        "spark-02-to-spark-03-29403": {
+          "requester": {
+            "role": "tx",
+            "payload_bytes": "17179869184",
+            "elapsed_ns": "1703550860",
+            "thread_cpu_ns": "6562615600",
+            "payload_gbps": "80.678",
+            "poll_cores": "3.852",
+            "writes": "1024",
+            "qps": "16",
+            "workers": "4",
+            "start_ns": "346496340682937",
+            "poll_minor_faults": "32",
+            "poll_major_faults": "0",
+            "operation": "read",
+            "read_depth": "1",
+            "send_window": "256",
+            "tx_burst": "16",
+            "tx_mode": "copy",
+            "port_stats": {
+              "rx_packets": 4194309,
+              "tx_packets": 16384,
+              "missed": 0,
+              "rx_errors": 0,
+              "tx_errors": 0,
+              "rx_nombuf": 0
+            },
+            "retries": 0
+          },
+          "responder": {
+            "role": "rx",
+            "payload_bytes": "17179869184",
+            "elapsed_ns": "1702998601",
+            "thread_cpu_ns": "6811767312",
+            "payload_gbps": "80.704",
+            "poll_cores": "4.000",
+            "writes": "1024",
+            "qps": "16",
+            "workers": "4",
+            "start_ns": "346433334984894",
+            "poll_minor_faults": "7",
+            "poll_major_faults": "0",
+            "operation": "read",
+            "read_depth": "1",
+            "send_window": "256",
+            "tx_burst": "16",
+            "tx_mode": "scatter-gather",
+            "port_stats": {
+              "rx_packets": 16402,
+              "tx_packets": 4194304,
+              "missed": 0,
+              "rx_errors": 0,
+              "tx_errors": 0,
+              "rx_nombuf": 0
+            }
+          }
+        },
+        "spark-03-to-spark-04-28873": {
+          "requester": {
+            "role": "tx",
+            "payload_bytes": "17179869184",
+            "elapsed_ns": "1698610435",
+            "thread_cpu_ns": "6682012320",
+            "payload_gbps": "80.913",
+            "poll_cores": "3.934",
+            "writes": "1024",
+            "qps": "16",
+            "workers": "4",
+            "start_ns": "346507352743704",
+            "poll_minor_faults": "32",
+            "poll_major_faults": "0",
+            "operation": "read",
+            "read_depth": "1",
+            "send_window": "256",
+            "tx_burst": "16",
+            "tx_mode": "copy",
+            "port_stats": {
+              "rx_packets": 4194309,
+              "tx_packets": 16384,
+              "missed": 0,
+              "rx_errors": 0,
+              "tx_errors": 0,
+              "rx_nombuf": 0
+            },
+            "retries": 0
+          },
+          "responder": {
+            "role": "rx",
+            "payload_bytes": "17179869184",
+            "elapsed_ns": "1697887214",
+            "thread_cpu_ns": "6791473472",
+            "payload_gbps": "80.947",
+            "poll_cores": "4.000",
+            "writes": "1024",
+            "qps": "16",
+            "workers": "4",
+            "start_ns": "346496340652393",
+            "poll_minor_faults": "8",
+            "poll_major_faults": "0",
+            "operation": "read",
+            "read_depth": "1",
+            "send_window": "256",
+            "tx_burst": "16",
+            "tx_mode": "scatter-gather",
+            "port_stats": {
+              "rx_packets": 16402,
+              "tx_packets": 4194304,
+              "missed": 0,
+              "rx_errors": 0,
+              "tx_errors": 0,
+              "rx_nombuf": 0
+            }
+          }
+        },
+        "spark-04-to-spark-01-28875": {
+          "requester": {
+            "role": "tx",
+            "payload_bytes": "17179869184",
+            "elapsed_ns": "1718182390",
+            "thread_cpu_ns": "6697249040",
+            "payload_gbps": "79.991",
+            "poll_cores": "3.898",
+            "writes": "1024",
+            "qps": "16",
+            "workers": "4",
+            "start_ns": "347312610524457",
+            "poll_minor_faults": "28",
+            "poll_major_faults": "0",
+            "operation": "read",
+            "read_depth": "1",
+            "send_window": "256",
+            "tx_burst": "16",
+            "tx_mode": "copy",
+            "port_stats": {
+              "rx_packets": 4194317,
+              "tx_packets": 16384,
+              "missed": 0,
+              "rx_errors": 0,
+              "tx_errors": 0,
+              "rx_nombuf": 0
+            },
+            "retries": 0
+          },
+          "responder": {
+            "role": "rx",
+            "payload_bytes": "17179869184",
+            "elapsed_ns": "1717442210",
+            "thread_cpu_ns": "6869463216",
+            "payload_gbps": "80.025",
+            "poll_cores": "4.000",
+            "writes": "1024",
+            "qps": "16",
+            "workers": "4",
+            "start_ns": "346507353652509",
+            "poll_minor_faults": "8",
+            "poll_major_faults": "0",
+            "operation": "read",
+            "read_depth": "1",
+            "send_window": "256",
+            "tx_burst": "16",
+            "tx_mode": "scatter-gather",
+            "port_stats": {
+              "rx_packets": 16414,
+              "tx_packets": 4194304,
+              "missed": 0,
+              "rx_errors": 0,
+              "tx_errors": 0,
+              "rx_nombuf": 0
+            }
+          }
+        }
+      },
+      "active_interval": {
+        "ring_gbps": 699.2893388290981,
+        "port_gbps": {
+          "spark-04/enp1s0f0np0": 79.21095750119834,
+          "spark-04/enP2p1s0f1np1": 95.78514612167417,
+          "spark-01/enp1s0f0np0": 77.9602483844466,
+          "spark-01/enP2p1s0f1np1": 96.42416423201118,
+          "spark-02/enp1s0f0np0": 79.31146087867498,
+          "spark-02/enP2p1s0f1np1": 95.53800306448406,
+          "spark-03/enp1s0f0np0": 79.41957394079415,
+          "spark-03/enP2p1s0f1np1": 95.63978470581466
+        }
+      }
+    },
+    {
+      "verified_payload_bytes": 137438953472,
+      "gate": {
+        "spark-01": {
+          "controller_sent_ns": 346555631561475,
+          "controller_write_done_ns": 346555631583795,
+          "sender_gate_ns": 347360939583844,
+          "controller_received_ns": 346555632896347
+        },
+        "spark-02": {
+          "controller_sent_ns": 346555631585235,
+          "controller_write_done_ns": 346555631594771,
+          "sender_gate_ns": 346481663408570,
+          "controller_received_ns": 346555632906123
+        },
+        "spark-03": {
+          "controller_sent_ns": 346555631595315,
+          "controller_write_done_ns": 346555631603891,
+          "sender_gate_ns": 346544669579193,
+          "controller_received_ns": 346555632911355
+        },
+        "spark-04": {
+          "controller_sent_ns": 346555631604467,
+          "controller_write_done_ns": 346555631614659,
+          "sender_gate_ns": 346555681657172,
+          "controller_received_ns": 346555632915883
+        }
+      },
+      "overlap_lower_bound_ns": 1453328469,
+      "aggregate_payload_gbps_bounds": [
+        654.136268603557,
+        654.7063483018719
+      ],
+      "links": {
+        "spark-02-to-spark-01-29132": {
+          "requester": {
+            "role": "tx",
+            "payload_bytes": "17179869184",
+            "elapsed_ns": "1470988786",
+            "thread_cpu_ns": "5744784016",
+            "payload_gbps": "93.433",
+            "poll_cores": "3.905",
+            "writes": "1024",
+            "qps": "16",
+            "workers": "4",
+            "start_ns": "347360939798825",
+            "poll_minor_faults": "31",
+            "poll_major_faults": "0",
+            "operation": "read",
+            "read_depth": "1",
+            "send_window": "256",
+            "tx_burst": "16",
+            "tx_mode": "copy",
+            "port_stats": {
+              "rx_packets": 4194307,
+              "tx_packets": 16384,
+              "missed": 0,
+              "rx_errors": 0,
+              "tx_errors": 0,
+              "rx_nombuf": 0
+            },
+            "retries": 0
+          },
+          "responder": {
+            "role": "rx",
+            "payload_bytes": "17179869184",
+            "elapsed_ns": "1470333204",
+            "thread_cpu_ns": "5881249248",
+            "payload_gbps": "93.475",
+            "poll_cores": "4.000",
+            "writes": "1024",
+            "qps": "16",
+            "workers": "4",
+            "start_ns": "346481664371321",
+            "poll_minor_faults": "6",
+            "poll_major_faults": "0",
+            "operation": "read",
+            "read_depth": "1",
+            "send_window": "256",
+            "tx_burst": "16",
+            "tx_mode": "scatter-gather",
+            "port_stats": {
+              "rx_packets": 16407,
+              "tx_packets": 4194304,
+              "missed": 0,
+              "rx_errors": 0,
+              "tx_errors": 0,
+              "rx_nombuf": 0
+            }
+          }
+        },
+        "spark-03-to-spark-02-29133": {
+          "requester": {
+            "role": "tx",
+            "payload_bytes": "17179869184",
+            "elapsed_ns": "1454826216",
+            "thread_cpu_ns": "5715157504",
+            "payload_gbps": "94.471",
+            "poll_cores": "3.928",
+            "writes": "1024",
+            "qps": "16",
+            "workers": "4",
+            "start_ns": "346481663597802",
+            "poll_minor_faults": "32",
+            "poll_major_faults": "0",
+            "operation": "read",
+            "read_depth": "1",
+            "send_window": "256",
+            "tx_burst": "16",
+            "tx_mode": "copy",
+            "port_stats": {
+              "rx_packets": 4194308,
+              "tx_packets": 16384,
+              "missed": 0,
+              "rx_errors": 0,
+              "tx_errors": 0,
+              "rx_nombuf": 0
+            },
+            "retries": 0
+          },
+          "responder": {
+            "role": "rx",
+            "payload_bytes": "17179869184",
+            "elapsed_ns": "1453976000",
+            "thread_cpu_ns": "5815719040",
+            "payload_gbps": "94.526",
+            "poll_cores": "4.000",
+            "writes": "1024",
+            "qps": "16",
+            "workers": "4",
+            "start_ns": "346544670371659",
+            "poll_minor_faults": "6",
+            "poll_major_faults": "0",
+            "operation": "read",
+            "read_depth": "1",
+            "send_window": "256",
+            "tx_burst": "16",
+            "tx_mode": "scatter-gather",
+            "port_stats": {
+              "rx_packets": 16408,
+              "tx_packets": 4194304,
+              "missed": 0,
+              "rx_errors": 0,
+              "tx_errors": 0,
+              "rx_nombuf": 0
+            }
+          }
+        },
+        "spark-04-to-spark-03-29413": {
+          "requester": {
+            "role": "tx",
+            "payload_bytes": "17179869184",
+            "elapsed_ns": "1460149121",
+            "thread_cpu_ns": "5715482528",
+            "payload_gbps": "94.127",
+            "poll_cores": "3.914",
+            "writes": "1024",
+            "qps": "16",
+            "workers": "4",
+            "start_ns": "346544669761864",
+            "poll_minor_faults": "31",
+            "poll_major_faults": "0",
+            "operation": "read",
+            "read_depth": "1",
+            "send_window": "256",
+            "tx_burst": "16",
+            "tx_mode": "copy",
+            "port_stats": {
+              "rx_packets": 4194308,
+              "tx_packets": 16384,
+              "missed": 0,
+              "rx_errors": 0,
+              "tx_errors": 0,
+              "rx_nombuf": 0
+            },
+            "retries": 0
+          },
+          "responder": {
+            "role": "rx",
+            "payload_bytes": "17179869184",
+            "elapsed_ns": "1459552950",
+            "thread_cpu_ns": "5837993632",
+            "payload_gbps": "94.165",
+            "poll_cores": "4.000",
+            "writes": "1024",
+            "qps": "16",
+            "workers": "4",
+            "start_ns": "346555682565586",
+            "poll_minor_faults": "5",
+            "poll_major_faults": "0",
+            "operation": "read",
+            "read_depth": "1",
+            "send_window": "256",
+            "tx_burst": "16",
+            "tx_mode": "scatter-gather",
+            "port_stats": {
+              "rx_packets": 16408,
+              "tx_packets": 4194304,
+              "missed": 0,
+              "rx_errors": 0,
+              "tx_errors": 0,
+              "rx_nombuf": 0
+            }
+          }
+        },
+        "spark-01-to-spark-04-29131": {
+          "requester": {
+            "role": "tx",
+            "payload_bytes": "17179869184",
+            "elapsed_ns": "1466235019",
+            "thread_cpu_ns": "5750934656",
+            "payload_gbps": "93.736",
+            "poll_cores": "3.922",
+            "writes": "1024",
+            "qps": "16",
+            "workers": "4",
+            "start_ns": "346555681882079",
+            "poll_minor_faults": "34",
+            "poll_major_faults": "0",
+            "operation": "read",
+            "read_depth": "1",
+            "send_window": "256",
+            "tx_burst": "16",
+            "tx_mode": "copy",
+            "port_stats": {
+              "rx_packets": 4194323,
+              "tx_packets": 16384,
+              "missed": 0,
+              "rx_errors": 0,
+              "tx_errors": 0,
+              "rx_nombuf": 0
+            },
+            "retries": 0
+          },
+          "responder": {
+            "role": "rx",
+            "payload_bytes": "17179869184",
+            "elapsed_ns": "1465195161",
+            "thread_cpu_ns": "5860384160",
+            "payload_gbps": "93.802",
+            "poll_cores": "4.000",
+            "writes": "1024",
+            "qps": "16",
+            "workers": "4",
+            "start_ns": "347360939594984",
+            "poll_minor_faults": "5",
+            "poll_major_faults": "0",
+            "operation": "read",
+            "read_depth": "1",
+            "send_window": "256",
+            "tx_burst": "16",
+            "tx_mode": "scatter-gather",
+            "port_stats": {
+              "rx_packets": 16419,
+              "tx_packets": 4194304,
+              "missed": 0,
+              "rx_errors": 0,
+              "tx_errors": 0,
+              "rx_nombuf": 0
+            }
+          }
+        },
+        "spark-01-to-spark-02-28874": {
+          "requester": {
+            "role": "tx",
+            "payload_bytes": "17179869184",
+            "elapsed_ns": "1679396619",
+            "thread_cpu_ns": "6627901392",
+            "payload_gbps": "81.838",
+            "poll_cores": "3.947",
+            "writes": "1024",
+            "qps": "16",
+            "workers": "4",
+            "start_ns": "346481663644458",
+            "poll_minor_faults": "29",
+            "poll_major_faults": "0",
+            "operation": "read",
+            "read_depth": "1",
+            "send_window": "256",
+            "tx_burst": "16",
+            "tx_mode": "copy",
+            "port_stats": {
+              "rx_packets": 4194308,
+              "tx_packets": 16384,
+              "missed": 0,
+              "rx_errors": 0,
+              "tx_errors": 0,
+              "rx_nombuf": 0
+            },
+            "retries": 0
+          },
+          "responder": {
+            "role": "rx",
+            "payload_bytes": "17179869184",
+            "elapsed_ns": "1678468373",
+            "thread_cpu_ns": "6713750816",
+            "payload_gbps": "81.884",
+            "poll_cores": "4.000",
+            "writes": "1024",
+            "qps": "16",
+            "workers": "4",
+            "start_ns": "347360940336239",
+            "poll_minor_faults": "8",
+            "poll_major_faults": "0",
+            "operation": "read",
+            "read_depth": "1",
+            "send_window": "256",
+            "tx_burst": "16",
+            "tx_mode": "scatter-gather",
+            "port_stats": {
+              "rx_packets": 16400,
+              "tx_packets": 4194304,
+              "missed": 0,
+              "rx_errors": 0,
+              "tx_errors": 0,
+              "rx_nombuf": 0
+            }
+          }
+        },
+        "spark-02-to-spark-03-29403": {
+          "requester": {
+            "role": "tx",
+            "payload_bytes": "17179869184",
+            "elapsed_ns": "1674282983",
+            "thread_cpu_ns": "6625259872",
+            "payload_gbps": "82.088",
+            "poll_cores": "3.957",
+            "writes": "1024",
+            "qps": "16",
+            "workers": "4",
+            "start_ns": "346544669662295",
+            "poll_minor_faults": "32",
+            "poll_major_faults": "0",
+            "operation": "read",
+            "read_depth": "1",
+            "send_window": "256",
+            "tx_burst": "16",
+            "tx_mode": "copy",
+            "port_stats": {
+              "rx_packets": 4194309,
+              "tx_packets": 16384,
+              "missed": 0,
+              "rx_errors": 0,
+              "tx_errors": 0,
+              "rx_nombuf": 0
+            },
+            "retries": 0
+          },
+          "responder": {
+            "role": "rx",
+            "payload_bytes": "17179869184",
+            "elapsed_ns": "1673229203",
+            "thread_cpu_ns": "6692847760",
+            "payload_gbps": "82.140",
+            "poll_cores": "4.000",
+            "writes": "1024",
+            "qps": "16",
+            "workers": "4",
+            "start_ns": "346481664149097",
+            "poll_minor_faults": "8",
+            "poll_major_faults": "0",
+            "operation": "read",
+            "read_depth": "1",
+            "send_window": "256",
+            "tx_burst": "16",
+            "tx_mode": "scatter-gather",
+            "port_stats": {
+              "rx_packets": 16402,
+              "tx_packets": 4194304,
+              "missed": 0,
+              "rx_errors": 0,
+              "tx_errors": 0,
+              "rx_nombuf": 0
+            }
+          }
+        },
+        "spark-03-to-spark-04-28873": {
+          "requester": {
+            "role": "tx",
+            "payload_bytes": "17179869184",
+            "elapsed_ns": "1669051776",
+            "thread_cpu_ns": "6656284000",
+            "payload_gbps": "82.346",
+            "poll_cores": "3.988",
+            "writes": "1024",
+            "qps": "16",
+            "workers": "4",
+            "start_ns": "346555682013503",
+            "poll_minor_faults": "33",
+            "poll_major_faults": "0",
+            "operation": "read",
+            "read_depth": "1",
+            "send_window": "256",
+            "tx_burst": "16",
+            "tx_mode": "copy",
+            "port_stats": {
+              "rx_packets": 4194309,
+              "tx_packets": 16384,
+              "missed": 0,
+              "rx_errors": 0,
+              "tx_errors": 0,
+              "rx_nombuf": 0
+            },
+            "retries": 0
+          },
+          "responder": {
+            "role": "rx",
+            "payload_bytes": "17179869184",
+            "elapsed_ns": "1668584168",
+            "thread_cpu_ns": "6674215216",
+            "payload_gbps": "82.369",
+            "poll_cores": "4.000",
+            "writes": "1024",
+            "qps": "16",
+            "workers": "4",
+            "start_ns": "346544669774008",
+            "poll_minor_faults": "8",
+            "poll_major_faults": "0",
+            "operation": "read",
+            "read_depth": "1",
+            "send_window": "256",
+            "tx_burst": "16",
+            "tx_mode": "scatter-gather",
+            "port_stats": {
+              "rx_packets": 16402,
+              "tx_packets": 4194304,
+              "missed": 0,
+              "rx_errors": 0,
+              "tx_errors": 0,
+              "rx_nombuf": 0
+            }
+          }
+        },
+        "spark-04-to-spark-01-28875": {
+          "requester": {
+            "role": "tx",
+            "payload_bytes": "17179869184",
+            "elapsed_ns": "1656719123",
+            "thread_cpu_ns": "6586059680",
+            "payload_gbps": "82.959",
+            "poll_cores": "3.975",
+            "writes": "1024",
+            "qps": "16",
+            "workers": "4",
+            "start_ns": "347360939951947",
+            "poll_minor_faults": "28",
+            "poll_major_faults": "0",
+            "operation": "read",
+            "read_depth": "1",
+            "send_window": "256",
+            "tx_burst": "16",
+            "tx_mode": "copy",
+            "port_stats": {
+              "rx_packets": 4194317,
+              "tx_packets": 16384,
+              "missed": 0,
+              "rx_errors": 0,
+              "tx_errors": 0,
+              "rx_nombuf": 0
+            },
+            "retries": 0
+          },
+          "responder": {
+            "role": "rx",
+            "payload_bytes": "17179869184",
+            "elapsed_ns": "1656351049",
+            "thread_cpu_ns": "6625308832",
+            "payload_gbps": "82.977",
+            "poll_cores": "4.000",
+            "writes": "1024",
+            "qps": "16",
+            "workers": "4",
+            "start_ns": "346555682910996",
+            "poll_minor_faults": "8",
+            "poll_major_faults": "0",
+            "operation": "read",
+            "read_depth": "1",
+            "send_window": "256",
+            "tx_burst": "16",
+            "tx_mode": "scatter-gather",
+            "port_stats": {
+              "rx_packets": 16411,
+              "tx_packets": 4194304,
+              "missed": 0,
+              "rx_errors": 0,
+              "tx_errors": 0,
+              "rx_nombuf": 0
+            }
+          }
+        }
+      },
+      "active_interval": {
+        "ring_gbps": 704.4972760453538,
+        "port_gbps": {
+          "spark-04/enp1s0f0np0": 80.44794789939041,
+          "spark-04/enP2p1s0f1np1": 95.40903478498727,
+          "spark-01/enp1s0f0np0": 81.2200208323737,
+          "spark-01/enP2p1s0f1np1": 95.3363421577972,
+          "spark-02/enp1s0f0np0": 80.49842308093815,
+          "spark-02/enP2p1s0f1np1": 96.01512758495404,
+          "spark-03/enp1s0f0np0": 79.65213052998998,
+          "spark-03/enP2p1s0f1np1": 95.91824917492309
+        }
+      }
+    },
+    {
+      "verified_payload_bytes": 137438953472,
+      "gate": {
+        "spark-01": {
+          "controller_sent_ns": 346604063608573,
+          "controller_write_done_ns": 346604063628541,
+          "sender_gate_ns": 347409371473247,
+          "controller_received_ns": 346604064748868
+        },
+        "spark-02": {
+          "controller_sent_ns": 346604063630797,
+          "controller_write_done_ns": 346604063638973,
+          "sender_gate_ns": 346530095308668,
+          "controller_received_ns": 346604064758644
+        },
+        "spark-03": {
+          "controller_sent_ns": 346604063639565,
+          "controller_write_done_ns": 346604063648334,
+          "sender_gate_ns": 346593101312428,
+          "controller_received_ns": 346604064763460
+        },
+        "spark-04": {
+          "controller_sent_ns": 346604063648862,
+          "controller_write_done_ns": 346604063658142,
+          "sender_gate_ns": 346604113695038,
+          "controller_received_ns": 346604064768836
+        }
+      },
+      "overlap_lower_bound_ns": 1450717821,
+      "aggregate_payload_gbps_bounds": [
+        649.5275346366037,
+        649.9789940337217
+      ],
+      "links": {
+        "spark-02-to-spark-01-29132": {
+          "requester": {
+            "role": "tx",
+            "payload_bytes": "17179869184",
+            "elapsed_ns": "1454042917",
+            "thread_cpu_ns": "5725243696",
+            "payload_gbps": "94.522",
+            "poll_cores": "3.937",
+            "writes": "1024",
+            "qps": "16",
+            "workers": "4",
+            "start_ns": "347409371691597",
+            "poll_minor_faults": "33",
+            "poll_major_faults": "0",
+            "operation": "read",
+            "read_depth": "1",
+            "send_window": "256",
+            "tx_burst": "16",
+            "tx_mode": "copy",
+            "port_stats": {
+              "rx_packets": 4194308,
+              "tx_packets": 16384,
+              "missed": 0,
+              "rx_errors": 0,
+              "tx_errors": 0,
+              "rx_nombuf": 0
+            },
+            "retries": 0
+          },
+          "responder": {
+            "role": "rx",
+            "payload_bytes": "17179869184",
+            "elapsed_ns": "1453121294",
+            "thread_cpu_ns": "5812468816",
+            "payload_gbps": "94.582",
+            "poll_cores": "4.000",
+            "writes": "1024",
+            "qps": "16",
+            "workers": "4",
+            "start_ns": "346530096404721",
+            "poll_minor_faults": "8",
+            "poll_major_faults": "0",
+            "operation": "read",
+            "read_depth": "1",
+            "send_window": "256",
+            "tx_burst": "16",
+            "tx_mode": "scatter-gather",
+            "port_stats": {
+              "rx_packets": 16410,
+              "tx_packets": 4194304,
+              "missed": 0,
+              "rx_errors": 0,
+              "tx_errors": 0,
+              "rx_nombuf": 0
+            }
+          }
+        },
+        "spark-03-to-spark-02-29133": {
+          "requester": {
+            "role": "tx",
+            "payload_bytes": "17179869184",
+            "elapsed_ns": "1452020351",
+            "thread_cpu_ns": "5711382560",
+            "payload_gbps": "94.654",
+            "poll_cores": "3.933",
+            "writes": "1024",
+            "qps": "16",
+            "workers": "4",
+            "start_ns": "346530095501938",
+            "poll_minor_faults": "32",
+            "poll_major_faults": "0",
+            "operation": "read",
+            "read_depth": "1",
+            "send_window": "256",
+            "tx_burst": "16",
+            "tx_mode": "copy",
+            "port_stats": {
+              "rx_packets": 4194309,
+              "tx_packets": 16384,
+              "missed": 0,
+              "rx_errors": 0,
+              "tx_errors": 0,
+              "rx_nombuf": 0
+            },
+            "retries": 0
+          },
+          "responder": {
+            "role": "rx",
+            "payload_bytes": "17179869184",
+            "elapsed_ns": "1451202045",
+            "thread_cpu_ns": "5804559696",
+            "payload_gbps": "94.707",
+            "poll_cores": "4.000",
+            "writes": "1024",
+            "qps": "16",
+            "workers": "4",
+            "start_ns": "346593102237317",
+            "poll_minor_faults": "6",
+            "poll_major_faults": "0",
+            "operation": "read",
+            "read_depth": "1",
+            "send_window": "256",
+            "tx_burst": "16",
+            "tx_mode": "scatter-gather",
+            "port_stats": {
+              "rx_packets": 16410,
+              "tx_packets": 4194304,
+              "missed": 0,
+              "rx_errors": 0,
+              "tx_errors": 0,
+              "rx_nombuf": 0
+            }
+          }
+        },
+        "spark-04-to-spark-03-29413": {
+          "requester": {
+            "role": "tx",
+            "payload_bytes": "17179869184",
+            "elapsed_ns": "1457368447",
+            "thread_cpu_ns": "5705966544",
+            "payload_gbps": "94.306",
+            "poll_cores": "3.915",
+            "writes": "1024",
+            "qps": "16",
+            "workers": "4",
+            "start_ns": "346593101494673",
+            "poll_minor_faults": "31",
+            "poll_major_faults": "0",
+            "operation": "read",
+            "read_depth": "1",
+            "send_window": "256",
+            "tx_burst": "16",
+            "tx_mode": "copy",
+            "port_stats": {
+              "rx_packets": 4194309,
+              "tx_packets": 16384,
+              "missed": 0,
+              "rx_errors": 0,
+              "tx_errors": 0,
+              "rx_nombuf": 0
+            },
+            "retries": 0
+          },
+          "responder": {
+            "role": "rx",
+            "payload_bytes": "17179869184",
+            "elapsed_ns": "1456866941",
+            "thread_cpu_ns": "5827139104",
+            "payload_gbps": "94.339",
+            "poll_cores": "4.000",
+            "writes": "1024",
+            "qps": "16",
+            "workers": "4",
+            "start_ns": "346604114583026",
+            "poll_minor_faults": "6",
+            "poll_major_faults": "0",
+            "operation": "read",
+            "read_depth": "1",
+            "send_window": "256",
+            "tx_burst": "16",
+            "tx_mode": "scatter-gather",
+            "port_stats": {
+              "rx_packets": 16406,
+              "tx_packets": 4194304,
+              "missed": 0,
+              "rx_errors": 0,
+              "tx_errors": 0,
+              "rx_nombuf": 0
+            }
+          }
+        },
+        "spark-01-to-spark-04-29131": {
+          "requester": {
+            "role": "tx",
+            "payload_bytes": "17179869184",
+            "elapsed_ns": "1477854751",
+            "thread_cpu_ns": "5770504304",
+            "payload_gbps": "92.999",
+            "poll_cores": "3.905",
+            "writes": "1024",
+            "qps": "16",
+            "workers": "4",
+            "start_ns": "346604113930494",
+            "poll_minor_faults": "34",
+            "poll_major_faults": "0",
+            "operation": "read",
+            "read_depth": "1",
+            "send_window": "256",
+            "tx_burst": "16",
+            "tx_mode": "copy",
+            "port_stats": {
+              "rx_packets": 4194323,
+              "tx_packets": 16384,
+              "missed": 0,
+              "rx_errors": 0,
+              "tx_errors": 0,
+              "rx_nombuf": 0
+            },
+            "retries": 0
+          },
+          "responder": {
+            "role": "rx",
+            "payload_bytes": "17179869184",
+            "elapsed_ns": "1477060704",
+            "thread_cpu_ns": "5906717360",
+            "payload_gbps": "93.049",
+            "poll_cores": "3.999",
+            "writes": "1024",
+            "qps": "16",
+            "workers": "4",
+            "start_ns": "347409371580380",
+            "poll_minor_faults": "5",
+            "poll_major_faults": "0",
+            "operation": "read",
+            "read_depth": "1",
+            "send_window": "256",
+            "tx_burst": "16",
+            "tx_mode": "scatter-gather",
+            "port_stats": {
+              "rx_packets": 16419,
+              "tx_packets": 4194304,
+              "missed": 0,
+              "rx_errors": 0,
+              "tx_errors": 0,
+              "rx_nombuf": 0
+            }
+          }
+        },
+        "spark-01-to-spark-02-28874": {
+          "requester": {
+            "role": "tx",
+            "payload_bytes": "17179869184",
+            "elapsed_ns": "1691611018",
+            "thread_cpu_ns": "6665178016",
+            "payload_gbps": "81.247",
+            "poll_cores": "3.940",
+            "writes": "1024",
+            "qps": "16",
+            "workers": "4",
+            "start_ns": "346530095547602",
+            "poll_minor_faults": "29",
+            "poll_major_faults": "0",
+            "operation": "read",
+            "read_depth": "1",
+            "send_window": "256",
+            "tx_burst": "16",
+            "tx_mode": "copy",
+            "port_stats": {
+              "rx_packets": 4194309,
+              "tx_packets": 16384,
+              "missed": 0,
+              "rx_errors": 0,
+              "tx_errors": 0,
+              "rx_nombuf": 0
+            },
+            "retries": 0
+          },
+          "responder": {
+            "role": "rx",
+            "payload_bytes": "17179869184",
+            "elapsed_ns": "1690572451",
+            "thread_cpu_ns": "6762150912",
+            "payload_gbps": "81.297",
+            "poll_cores": "4.000",
+            "writes": "1024",
+            "qps": "16",
+            "workers": "4",
+            "start_ns": "347409372482949",
+            "poll_minor_faults": "8",
+            "poll_major_faults": "0",
+            "operation": "read",
+            "read_depth": "1",
+            "send_window": "256",
+            "tx_burst": "16",
+            "tx_mode": "scatter-gather",
+            "port_stats": {
+              "rx_packets": 16402,
+              "tx_packets": 4194304,
+              "missed": 0,
+              "rx_errors": 0,
+              "tx_errors": 0,
+              "rx_nombuf": 0
+            }
+          }
+        },
+        "spark-02-to-spark-03-29403": {
+          "requester": {
+            "role": "tx",
+            "payload_bytes": "17179869184",
+            "elapsed_ns": "1670272773",
+            "thread_cpu_ns": "6630732384",
+            "payload_gbps": "82.285",
+            "poll_cores": "3.970",
+            "writes": "1024",
+            "qps": "16",
+            "workers": "4",
+            "start_ns": "346593101545889",
+            "poll_minor_faults": "28",
+            "poll_major_faults": "0",
+            "operation": "read",
+            "read_depth": "1",
+            "send_window": "256",
+            "tx_burst": "16",
+            "tx_mode": "copy",
+            "port_stats": {
+              "rx_packets": 4194309,
+              "tx_packets": 16384,
+              "missed": 0,
+              "rx_errors": 0,
+              "tx_errors": 0,
+              "rx_nombuf": 0
+            },
+            "retries": 0
+          },
+          "responder": {
+            "role": "rx",
+            "payload_bytes": "17179869184",
+            "elapsed_ns": "1669190581",
+            "thread_cpu_ns": "6676607296",
+            "payload_gbps": "82.339",
+            "poll_cores": "4.000",
+            "writes": "1024",
+            "qps": "16",
+            "workers": "4",
+            "start_ns": "346530096055169",
+            "poll_minor_faults": "8",
+            "poll_major_faults": "0",
+            "operation": "read",
+            "read_depth": "1",
+            "send_window": "256",
+            "tx_burst": "16",
+            "tx_mode": "scatter-gather",
+            "port_stats": {
+              "rx_packets": 16403,
+              "tx_packets": 4194304,
+              "missed": 0,
+              "rx_errors": 0,
+              "tx_errors": 0,
+              "rx_nombuf": 0
+            }
+          }
+        },
+        "spark-03-to-spark-04-28873": {
+          "requester": {
+            "role": "tx",
+            "payload_bytes": "17179869184",
+            "elapsed_ns": "1667547379",
+            "thread_cpu_ns": "6626498960",
+            "payload_gbps": "82.420",
+            "poll_cores": "3.974",
+            "writes": "1024",
+            "qps": "16",
+            "workers": "4",
+            "start_ns": "346604114052799",
+            "poll_minor_faults": "31",
+            "poll_major_faults": "0",
+            "operation": "read",
+            "read_depth": "1",
+            "send_window": "256",
+            "tx_burst": "16",
+            "tx_mode": "copy",
+            "port_stats": {
+              "rx_packets": 4194309,
+              "tx_packets": 16384,
+              "missed": 0,
+              "rx_errors": 0,
+              "tx_errors": 0,
+              "rx_nombuf": 0
+            },
+            "retries": 0
+          },
+          "responder": {
+            "role": "rx",
+            "payload_bytes": "17179869184",
+            "elapsed_ns": "1667028338",
+            "thread_cpu_ns": "6668000208",
+            "payload_gbps": "82.445",
+            "poll_cores": "4.000",
+            "writes": "1024",
+            "qps": "16",
+            "workers": "4",
+            "start_ns": "346593101666306",
+            "poll_minor_faults": "8",
+            "poll_major_faults": "0",
+            "operation": "read",
+            "read_depth": "1",
+            "send_window": "256",
+            "tx_burst": "16",
+            "tx_mode": "scatter-gather",
+            "port_stats": {
+              "rx_packets": 16401,
+              "tx_packets": 4194304,
+              "missed": 0,
+              "rx_errors": 0,
+              "tx_errors": 0,
+              "rx_nombuf": 0
+            }
+          }
+        },
+        "spark-04-to-spark-01-28875": {
+          "requester": {
+            "role": "tx",
+            "payload_bytes": "17179869184",
+            "elapsed_ns": "1679487897",
+            "thread_cpu_ns": "6656904416",
+            "payload_gbps": "81.834",
+            "poll_cores": "3.964",
+            "writes": "1024",
+            "qps": "16",
+            "workers": "4",
+            "start_ns": "347409371820239",
+            "poll_minor_faults": "28",
+            "poll_major_faults": "0",
+            "operation": "read",
+            "read_depth": "1",
+            "send_window": "256",
+            "tx_burst": "16",
+            "tx_mode": "copy",
+            "port_stats": {
+              "rx_packets": 4194317,
+              "tx_packets": 16384,
+              "missed": 0,
+              "rx_errors": 0,
+              "tx_errors": 0,
+              "rx_nombuf": 0
+            },
+            "retries": 0
+          },
+          "responder": {
+            "role": "rx",
+            "payload_bytes": "17179869184",
+            "elapsed_ns": "1678932737",
+            "thread_cpu_ns": "6715658928",
+            "payload_gbps": "81.861",
+            "poll_cores": "4.000",
+            "writes": "1024",
+            "qps": "16",
+            "workers": "4",
+            "start_ns": "346604115035428",
+            "poll_minor_faults": "8",
+            "poll_major_faults": "0",
+            "operation": "read",
+            "read_depth": "1",
+            "send_window": "256",
+            "tx_burst": "16",
+            "tx_mode": "scatter-gather",
+            "port_stats": {
+              "rx_packets": 16411,
+              "tx_packets": 4194304,
+              "missed": 0,
+              "rx_errors": 0,
+              "tx_errors": 0,
+              "rx_nombuf": 0
+            }
+          }
+        }
+      },
+      "active_interval": {
+        "ring_gbps": 702.5982724545943,
+        "port_gbps": {
+          "spark-04/enp1s0f0np0": 80.64031015920109,
+          "spark-04/enP2p1s0f1np1": 94.79508022446248,
+          "spark-01/enp1s0f0np0": 79.35080382436469,
+          "spark-01/enP2p1s0f1np1": 95.96335050029207,
+          "spark-02/enp1s0f0np0": 79.5723022392193,
+          "spark-02/enP2p1s0f1np1": 96.14331564952109,
+          "spark-03/enp1s0f0np0": 80.09411060796981,
+          "spark-03/enP2p1s0f1np1": 96.03899924956379
+        }
+      }
+    }
+  ],
+  "ring_profile": "memfd"
+}
