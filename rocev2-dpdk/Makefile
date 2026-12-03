@@ -33,8 +33,13 @@ NCCL_PLUGIN_SOURCE = ../allreduce/nccl_dpdk.c $(APP) $(CORE) $(LAB)
 NCCL_PLUGIN_HEADERS = $(APP_HEADERS) $(CORE_HEADERS) $(LAB_HEADERS)
 NCCL_PLUGINS = $(NCCL_PLUGIN_DIR)/libnccl-net-ocs-memfd.so $(NCCL_PLUGIN_DIR)/libnccl-net-ocs-verbs.so
 
-.PHONY: all check check-memif check-peer check-app nccl-plugins clean
+.PHONY: all check check-memif check-peer check-app mixed-read nccl-plugins clean
 all: roce_write roce_verbs_write roce_app_write
+
+mixed-read: roce_write roce_app_write tests/spark_mixed_read/native_stream
+
+tests/spark_mixed_read/native_stream: tests/spark_mixed_read/native_stream.c $(LAB) $(LAB_HEADERS) $(CORE) $(CORE_HEADERS) src/roce_native_queue.h src/roce_doorbell.h
+	$(CC) $(CPPFLAGS) $(VERBS_CFLAGS) $(CFLAGS) -Isrc -std=gnu11 $(WARNINGS) $(LDFLAGS) -o $@ $(filter %.c,$^) $(VERBS_LIBS) $(LDLIBS)
 
 nccl-plugins: $(NCCL_PLUGINS)
 
@@ -98,4 +103,5 @@ check-app: roce_write roce_app_write
 
 clean:
 	$(RM) tests/memif_relay roce_write roce_verbs_write roce_app_write libroce_rdmacm.so tests/test_roce tests/test_roce_cm_wire tests/test_roce_cm_session tests/test_roce_cma_ipc tests/roce_wire_cli tests/test_doorbell
+	$(RM) tests/spark_mixed_read/native_stream
 	$(RM) $(NCCL_PLUGINS)

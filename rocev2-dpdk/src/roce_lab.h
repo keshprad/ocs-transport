@@ -19,6 +19,7 @@ struct roce_lab_options {
     uint16_t pmtu;
     bool multi_mr_targets;
     bool completion_latency;
+    bool hardware_peer;
     bool app_session;
     bool session_bulk;
 };
@@ -28,9 +29,21 @@ struct roce_lab_offer {
     struct roce_region region;
     struct roce_region auxiliary;
     uint32_t qpn;
+    uint32_t qpns[ROCE_LAB_MAX_QPS];
     uint32_t psn; /* Starting transmit PSN for this endpoint. */
     uint16_t pmtu;
 };
+
+/* Native mlx5 QPs may have non-consecutive hardware numbers. */
+static inline uint32_t roce_lab_qpn(const struct roce_lab_offer *offer, uint32_t index)
+{
+    return offer->qpns[index] ? offer->qpns[index] : offer->qpn + index;
+}
+
+static inline uint16_t roce_lab_hardware_flow_label(uint32_t index)
+{
+    return (uint16_t)(0x300 + index);
+}
 
 static inline uint64_t roce_lab_auxiliary_bytes(uint32_t qps, uint32_t writes, uint32_t size)
 {

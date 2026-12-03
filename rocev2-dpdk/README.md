@@ -127,9 +127,20 @@ python3 tests/run_spark_native_read_bandwidth.py /tmp/spark-read-hardware-4200 -
 The `--full-slide` plot mode requires every bandwidth series from slide 130.
 Keep the four one-way DPDK case directories in the plot input root. Place
 the hardware sweeps in `hardware-1500` and `hardware-4200` and the ring
-sweeps in `ring-default`, `ring-inline`, and `ring-memfd`. The two mixed
-series require verified READ trial reports under `dpdk-to-hardware` and
-`hardware-to-dpdk`.
+sweeps in `ring-default`, `ring-inline`, and `ring-memfd`.
+
+From `rocev2-dpdk`, build the mixed READ worker and native peer with
+`make mixed-read` and build the provider as for the DPDK sweeps. Run the
+mixed sweep separately from the native and DPDK sweeps. It checks one
+READ per QP before each measured series, then saves the results under
+`dpdk-to-hardware` and `hardware-to-dpdk` in the output directory. The
+labels follow payload direction from Spark-04. The requester on the other
+end keeps one READ outstanding on each of 16 QPs per path.
+
+```sh
+python3 tests/spark_mixed_read/controller.py /tmp/spark-mixed-read --check
+python3 tests/spark_mixed_read/controller.py /tmp/spark-mixed-read
+```
 
 ## Application-owned buffers
 

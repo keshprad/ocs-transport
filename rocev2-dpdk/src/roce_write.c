@@ -59,6 +59,7 @@ struct datapath_options {
     const char *app_socket;
     const char *mr_socket;
     const char *rdmacm_socket;
+    bool hardware_peer;
     struct roce_address cm_peer;
     bool report_bandwidth;
     bool read;
@@ -478,7 +479,7 @@ static bool init_qps(struct write_worker *worker, uint32_t first, uint16_t pmtu,
         uint32_t index = first + i;
         struct roce_qp qp = {
             .local = local->data, .peer = peer->data, .pmtu = pmtu,
-            .local_qpn = local->qpn + index, .peer_qpn = peer->qpn + index,
+            .local_qpn = local->qpn + index, .peer_qpn = roce_lab_qpn(peer, index),
             .udp_source = options->workers > 1 ? qp_source_port(local->qpn + index) : 0,
         };
         uint64_t offset = qp_bytes * index;
@@ -528,7 +529,7 @@ static bool init_qps(struct write_worker *worker, uint32_t first, uint16_t pmtu,
 
 static struct rte_flow *steer_qp(uint16_t port, uint16_t queue,
                                 const struct roce_lab_offer *local,
-                                const struct roce_lab_offer *peer, uint32_t index)
+                                const struct roce_lab_offer *peer, uint32_t index, bool hardware_peer)
 {
     const struct rte_flow_attr attributes = { .ingress = 1 };
     const struct rte_flow_item_ipv4 ip = { .hdr = {
@@ -536,7 +537,8 @@ static struct rte_flow *steer_qp(uint16_t port, uint16_t queue,
         .dst_addr = rte_cpu_to_be_32(local->data.ipv4),
     } };
     const struct rte_flow_item_udp udp = { .hdr = {
-        .src_port = rte_cpu_to_be_16(qp_source_port(peer->qpn + index)),
+        .src_port = rte_cpu_to_be_16(hardware_peer ? 0xc000 | roce_lab_hardware_flow_label(index) :
+                                    qp_source_port(roce_lab_qpn(peer, index))),
         .dst_port = rte_cpu_to_be_16(ROCE_UDP_PORT),
     } };
     const struct rte_flow_item pattern[] = {
@@ -1425,7 +1427,7 @@ static int run(int fd, uint16_t port, struct rte_mempool *pool,
         }
         if (steer) {
             for (uint32_t i = first; i < end; ++i) {
-                flows[i] = steer_qp(port, queue, local, peer, i);
+                flows[i] = steer_qp(port, queue, local, peer, i, lab->hardware_peer);
                 if (!flows[i])
                     goto cleanup_flows;
             }
@@ -1448,6 +1450,9 @@ static int run(int fd, uint16_t port, struct rte_mempool *pool,
     else
         ready = roce_lab_ready(fd);
     if (ready) {
+        if (lab->hardware_peer)
+            printf("INTEROP_PATH local_pmtu=%u peer_pmtu=%u effective_pmtu=%u\n",
+                   local->pmtu, peer->pmtu, pmtu);
         if (options->app_session && !options->session_bulk)
             printf("WRITE session %s qps=%u workers=%u pmtu=%u send_window=%u tx_burst=%u hugepages=%d\n",
                    run.sender ? "tx" : "rx", options->qps, options->workers, pmtu,
@@ -1498,7 +1503,9 @@ static bool parse_datapath_options(int argc, char **argv, bool sender, struct da
     };
     const char *tx_mode = NULL;
     for (int i = 0; i < argc; ++i) {
-        if (strcmp(argv[i], "--read") == 0) {
+        if (strcmp(argv[i], "--hardware-peer") == 0) {
+            options->hardware_peer = true;
+        } else if (strcmp(argv[i], "--read") == 0) {
             options->read = true;
         } else if (strcmp(argv[i], "--reads") == 0) {
             if (++i == argc || !roce_parse_uint(argv[i], ROCE_PSN_MASK, &options->writes) || !options->writes)
@@ -1634,7 +1641,8 @@ int main(int argc, char **argv)
     if (argc < 8 || !roce_lab_parse(argv, &options) ||
         !parse_datapath_options(argc - 8, argv + 8, options.sender, &datapath)) {
         fprintf(stderr, "usage: roce_write EAL_ARGS -- tx|rx BYTES CONTROL_IP TCP_PORT DATA_IP PMTU DPDK_PORT"
-                        " [--read|--reads N] [--report-bw] [--report-latency] [--tx-burst N] [--send-window N] [--writes N] [--qps N]"
+                        " [--read|--reads N] [--hardware-peer] [--report-bw] [--report-latency]"
+                        " [--tx-burst N] [--send-window N] [--writes N] [--qps N]"
                         " [--workers N] [--queue-window N] [--start-gate PORT] [--app-socket PATH]"
                         " [--mr-socket PATH] [--app-post-batch N] [--verbs-queues] [--two-sge-writes] [--multi-mr-writes]"
                         " [--multi-mr-targets] [--app-session|--app-session-bulk]"
@@ -1644,6 +1652,10 @@ int main(int argc, char **argv)
         goto cleanup_eal;
     }
     bool verbs_or_session = datapath.verbs_queues || datapath.app_session;
+    if (datapath.hardware_peer && datapath.cm_peer.ipv4) {
+        fprintf(stderr, "the multi-QP hardware benchmark uses TCP peer setup\n");
+        goto cleanup_eal;
+    }
     if (datapath.read && (datapath.app_session || datapath.cm_peer.ipv4 || datapath.rdmacm_socket ||
                           datapath.two_sge_writes || datapath.multi_mr_targets || datapath.queue_window)) {
         fprintf(stderr, "READ uses TCP peer setup and one local SGE and remote region per WR\n");
@@ -1741,6 +1753,7 @@ int main(int argc, char **argv)
     }
     options.writes = datapath.writes;
     options.read = datapath.read;
+    options.hardware_peer = datapath.hardware_peer;
     options.app_session = datapath.app_session;
     options.session_bulk = datapath.session_bulk;
     options.qps = datapath.qps;

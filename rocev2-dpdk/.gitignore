@@ -9,3 +9,4 @@
 /tests/roce_wire_cli
 /tests/test_doorbell
 /tests/memif_relay
+/tests/spark_mixed_read/native_stream
