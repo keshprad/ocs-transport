@@ -213,12 +213,16 @@ bool roce_lab_exchange(int fd, const struct roce_lab_options *options,
     const uint32_t multiple_targets = UINT32_C(0x10000000);
     const uint32_t app_session = UINT32_C(0x08000000);
     const uint32_t session_bulk = UINT32_C(0x04000000);
+    const uint32_t read = UINT32_C(0x02000000);
+    const uint32_t hardware_peer = UINT32_C(0x01000000);
     uint32_t extension = (options->writes > 1 ? more_writes : 0) |
                          (options->qps > 1 ? more_qps : 0) |
                          (options->workers > 1 ? more_workers : 0) |
                          (options->multi_mr_targets ? multiple_targets : 0) |
                          (options->app_session ? app_session : 0) |
-                         (options->session_bulk ? session_bulk : 0);
+                         (options->session_bulk ? session_bulk : 0) |
+                         (options->read ? read : 0) |
+                         (options->hardware_peer ? hardware_peer : 0);
     uint32_t values[WORDS] = {
         htonl(MAGIC), htonl(options->size), htonl(local->data.ipv4),
         htonl(local->qpn), htonl(local->psn), htonl(local->pmtu),
@@ -251,6 +255,23 @@ bool roce_lab_exchange(int fd, const struct roce_lab_options *options,
         .region = { .address = address, .rkey = values[6], .size = values[1] },
     };
     memcpy(peer->data.mac, record + sizeof(values), ROCE_MAC_LEN);
+    if (options->hardware_peer) {
+        uint32_t qpns[ROCE_LAB_MAX_QPS];
+        for (uint32_t i = 0; i < options->qps; ++i)
+            qpns[i] = htonl(roce_lab_qpn(local, i));
+        size_t length = options->qps * sizeof(qpns[0]);
+        if (!transfer(fd, qpns, length, true) || !transfer(fd, qpns, length, false))
+            return false;
+        for (uint32_t i = 0; i < options->qps; ++i) {
+            uint32_t qpn = ntohl(qpns[i]);
+            if (qpn < 2 || qpn > ROCE_PSN_MASK || (!i && qpn != peer->qpn))
+                return false;
+            for (uint32_t j = 0; j < i; ++j)
+                if (peer->qpns[j] == qpn)
+                    return false;
+            peer->qpns[i] = qpn;
+        }
+    }
     if (options->multi_mr_targets && !options->app_session) {
         uint8_t target[ROCE_LAB_AUXILIARY_SIZE];
         if (options->sender)

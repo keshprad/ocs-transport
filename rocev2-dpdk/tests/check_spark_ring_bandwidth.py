@@ -166,24 +166,33 @@ def edge_name(tx, rx):
     return f"{tx.host}-to-{rx.host}"
 
 
-def forward(port):
-    return f"{LOOPBACK}:{port}:{LOOPBACK}:{port}"
-
-
 @contextmanager
-def control_tunnels(commands, socket_dir, edges=None):
-    # The 02→01 loopback connection traverses both management sessions via 04.
-    edges = EDGES if edges is None else edges
-    controller = HOSTS[0]
-    sessions = {host: [] for host in HOSTS[1:]}
-    for tx, rx in edges:
+def control_tunnels(commands, socket_dir, edges=None, *, hosts=None):
+    edges = tuple(EDGES if edges is None else edges)
+    hosts = HOSTS if hosts is None else hosts
+    controller = hosts[0]
+    sessions = {host: [] for host in hosts[1:]}
+    relay_ports = []
+    for index, (tx, rx) in enumerate(edges):
+        if tx.host == controller:
+            hub_port = tx.port
+        elif rx.host == controller:
+            hub_port = rx.port
+        else:
+            # The four-Spark WRITE controller uses a dedicated relay port for
+            # each remote-to-remote edge. The requester's port can also be an
+            # unrelated receiver's service port on the controller.
+            hub_port = 32680 + index
+            relay_ports.append(hub_port)
         if tx.host != controller:
-            sessions[tx.host].extend(("-R", forward(tx.port)))
+            sessions[tx.host].extend(("-R", f"{LOOPBACK}:{tx.port}:{LOOPBACK}:{hub_port}"))
         if rx.host != controller:
-            sessions[rx.host].extend(("-L", forward(rx.port)))
+            sessions[rx.host].extend(("-L", f"{LOOPBACK}:{hub_port}:{LOOPBACK}:{rx.port}"))
     opened = []
     try:
         for host, forwards in sessions.items():
+            if not forwards:
+                continue
             control = Path(socket_dir) / f"{host}.ring"
             ssh = ["ssh", "-S", str(control), "-o", "BatchMode=yes"]
             opened.append((host, control, ssh))
@@ -194,9 +203,9 @@ def control_tunnels(commands, socket_dir, edges=None):
                 stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=15,
             )
             require(result.returncode == 0, f"{host}: could not open ring tunnel: {result.stderr.strip()}")
-        for tx, rx in edges:
-            if controller not in (tx.host, rx.host):
-                verify_loopback_listener(commands, controller, tx.port)
+        for port in relay_ports:
+            verify_loopback_listener(commands, controller, port)
+        for tx, _ in edges:
             verify_loopback_listener(commands, tx.host, tx.port)
         yield
     except subprocess.TimeoutExpired as error:
@@ -231,7 +240,7 @@ import sys
 import time
 from contextlib import ExitStack
 
-loopback, gate, ports, timeout, lead = sys.argv[1:]
+loopback, gate, ports, timeout, lead, *interfaces = sys.argv[1:]
 pending = {int(port) for port in ports.split(",")}
 deadline = time.monotonic() + int(timeout)
 with ExitStack() as stack:
@@ -262,14 +271,35 @@ with ExitStack() as stack:
         conn.settimeout(0.25)
         conn.sendall(struct.pack("!Q", release))
     print(f"RELEASED {release}", flush=True)
+
+if interfaces:
+    import json
+    import subprocess
+
+    # Use the WRITE ring's receiving-port histogram. Jumbo READ responses
+    # carry 4096 payload bytes, while requests fall in a smaller frame bin.
+    os.sched_setaffinity(0, {19})
+    for offset_ms in (180, 480, 780, 1080, 1240):
+        remaining = (release + offset_ms * 1_000_000 - time.monotonic_ns()) / 1e9
+        if remaining > 0:
+            time.sleep(remaining)
+        for interface in interfaces:
+            start = time.monotonic_ns()
+            stats = subprocess.check_output(["ethtool", "-S", interface], text=True, timeout=1)
+            end = time.monotonic_ns()
+            counters = dict(line.strip().split(": ", 1) for line in stats.splitlines() if ": " in line.strip())
+            print(json.dumps(dict(interface=interface, start_ns=start, end_ns=end,
+                                  data_packets=int(counters["rx_4096_to_8191_bytes_phy"]))),
+                  file=sys.stderr, flush=True)
 """
 
 
 @contextmanager
-def coordinator(commands, endpoint, log, *, ports=None, timeout=None):
+def coordinator(commands, endpoint, log, *, ports=None, timeout=None, interfaces=()):
     argv = [
         sys.executable if endpoint.host == HOSTS[0] else "python3", "-u", "-c", GATE_PROGRAM,
         LOOPBACK, str(GATE_PORT), ports or str(endpoint.port), str(timeout or GATE_TIMEOUT), str(GATE_LEAD_NS),
+        *interfaces,
     ]
     if endpoint.host != HOSTS[0]:
         argv = [
@@ -329,7 +359,7 @@ def start_group(commands, endpoints, invocations, *, timeout=15):
         raise CycleError("\n".join(errors))
 
 
-def release_ring(commands, output, sample, invocations, *, senders=None, timeout=None):
+def release_ring(commands, output, sample, invocations, *, senders=None, timeout=None, counter_ports=None):
     senders = SENDERS if senders is None else senders
     timeout = GATE_TIMEOUT if timeout is None else timeout
     with ExitStack() as gates:
@@ -340,6 +370,7 @@ def release_ring(commands, output, sample, invocations, *, senders=None, timeout
             ports = ",".join(str(tx.port) for tx in local)
             children[host] = gates.enter_context(coordinator(
                 commands, local[0], output / f"{sample}-{host}-gate.log", ports=ports, timeout=timeout,
+                interfaces=counter_ports[host] if counter_ports else (),
             ))
         for host, child in children.items():
             read_gate_event(child, host, "LISTENING", deadline)

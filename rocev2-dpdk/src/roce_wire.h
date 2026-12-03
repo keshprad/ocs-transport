@@ -9,6 +9,7 @@ enum {
     ROCE_UDP_PORT = 4791,
     ROCE_PKEY = 0xffff,
     ROCE_PSN_MASK = 0xffffff,
+    ROCE_PSN_HALF_RANGE = (ROCE_PSN_MASK + 1) / 2,
     ROCE_MAX_PMTU = 4096,
     ROCE_MAX_HEADER = 14 + 20 + 8 + 12 + 16,
     ROCE_MAX_TRAILER = 3 + 4,
@@ -23,6 +24,11 @@ enum roce_opcode {
     ROCE_WRITE_MIDDLE = 0x07,
     ROCE_WRITE_LAST = 0x08,
     ROCE_WRITE_ONLY = 0x0a,
+    ROCE_READ_REQUEST = 0x0c,
+    ROCE_READ_FIRST = 0x0d,
+    ROCE_READ_MIDDLE = 0x0e,
+    ROCE_READ_LAST = 0x0f,
+    ROCE_READ_ONLY = 0x10,
     ROCE_ACK = 0x11,
     ROCE_CM_SEND_ONLY = 0x64,
 };
@@ -51,7 +57,7 @@ struct roce_packet {
     bool ack_requested;
     uint64_t remote_address;
     uint32_t rkey;
-    uint32_t write_length;
+    uint32_t reth_length;
     uint8_t syndrome;
     uint16_t payload_tail_length; /* Included in payload_length. Zero for a contiguous payload. */
     uint32_t msn;

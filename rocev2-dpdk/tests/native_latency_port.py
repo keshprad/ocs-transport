@@ -3,7 +3,7 @@ import fcntl
 import json
 import os
 from pathlib import Path
-from ipaddress import IPv6Address
+from ipaddress import IPv4Address, IPv4Network, IPv6Address
 import re
 import signal
 import socket
@@ -18,6 +18,7 @@ ENDPOINTS = {
 }
 IP = "/usr/sbin/ip"
 DEVLINK = "/usr/sbin/devlink"
+NMCLI = "/usr/bin/nmcli"
 
 
 def run(*args):
@@ -33,6 +34,13 @@ def set_mode(pci, value):
     run(DEVLINK, "dev", "param", "set", "pci/" + pci, "name", "enable_roce",
         "value", value, "cmode", "driverinit")
     run(DEVLINK, "dev", "reload", "pci/" + pci, "action", "driver_reinit")
+
+
+def managed_mode(device):
+    ownership = run(NMCLI, "-g", "GENERAL.NM-MANAGED", "device", "show", device)
+    if ownership not in ("yes", "no"):
+        raise RuntimeError(f"{device}: unexpected NetworkManager ownership {ownership!r}")
+    return ownership
 
 
 def snapshot():
@@ -69,7 +77,7 @@ def extra_metric_routes(saved_routes, active_routes):
     return redundant
 
 
-def repair(before, dev, address):
+def repair_ports(before, temporary):
     live = snapshot()
     for name, saved in before.items():
         current = live[name]
@@ -77,8 +85,8 @@ def repair(before, dev, address):
             run(IP, "link", "set", "dev", name, "mtu", str(saved["mtu"]))
         if current["up"] != saved["up"]:
             run(IP, "link", "set", "dev", name, "up" if saved["up"] else "down")
-        extra = address + "/30"
-        if name == dev and extra in current["addresses"] and extra not in saved["addresses"]:
+        extra_addresses = current["addresses"].keys() - saved["addresses"].keys()
+        for extra in sorted(extra_addresses.intersection(temporary.get(name, ()))):
             run(IP, "-4", "addr", "del", extra, "dev", name)
         for cidr, attrs in saved["addresses"].items():
             if current["addresses"].get(cidr) == attrs:
@@ -95,8 +103,9 @@ def repair(before, dev, address):
         for route in sorted(set(saved["routes"]) - set(live[name]["routes"])):
             run(IP, "-4", "route", "replace", *route.split())
     # NetworkManager can add a less-preferred copy when the benchmark PF reloads.
-    for route in extra_metric_routes(before[dev]["routes"], live[dev]["routes"]):
-        run(IP, "-4", "route", "del", *route.split())
+    for dev in temporary:
+        for route in extra_metric_routes(before[dev]["routes"], live[dev]["routes"]):
+            run(IP, "-4", "route", "del", *route.split())
 
 
 def main(token, stop):
@@ -166,7 +175,7 @@ def main(token, stop):
         for _ in range(12):
             time.sleep(2)
             try:
-                repair(before, dev, address)
+                repair_ports(before, {dev: (address + "/30",)})
                 after = snapshot()
                 (state / "after.json").write_text(json.dumps(dict(roce=mode(pci), links=after), indent=2))
                 if mode(pci) == original and before == after:
@@ -178,5 +187,93 @@ def main(token, stop):
         else:
             raise RuntimeError(f"verify port restoration in {state}: {last_error}")
 
+def bandwidth_ports(token, stop, plan):
+    if os.geteuid() or not re.fullmatch(r"ocs-native-read-bw-[0-9a-f]{12}", token):
+        raise ValueError("expected root and a READ bandwidth run ID")
+    config = json.loads(Path(plan).read_text())
+    mtu = config["mtu"]
+    ports = config["ports"]
+    if config["host"] != socket.gethostname().split(".")[0] or mtu not in (1500, 4200) or not ports:
+        raise ValueError("unexpected READ bandwidth port plan")
+    temporary = {}
+    pcis = {}
+    addresses = set()
+    for dev, pci, address in ports:
+        if (dev not in PORTS or Path("/sys/class/net", dev, "device").resolve(strict=True).name != pci or
+                IPv4Address(address) not in IPv4Network("198.19.40.0/24") or address in addresses):
+            raise ValueError(f"invalid bandwidth endpoint {dev} {pci} {address}")
+        temporary.setdefault(dev, []).append(address + "/30")
+        pcis[dev] = pci
+        addresses.add(address)
+
+    state = Path("/run") / token
+    with open("/run/ocs-native-latency-port.lock", "a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        before = snapshot()
+        if (any(not before[dev]["up"] or before[dev]["mtu"] != 1500 or
+                Path("/sys/class/net", dev, "speed").read_text().strip() != "100000" for dev in pcis) or
+                any(address.split("/")[0] in addresses for port in before.values() for address in port["addresses"]) or
+                any(Path("/sys/class/net", dev, "device/sriov_numvfs").read_text().strip() != "0" for dev in PORTS) or
+                run("systemctl", "list-units", "--no-legend", "--plain", "--state=running,activating,deactivating",
+                    "ocs-mrc*.service", "ocs-roce*.service") or run("rdma", "resource", "show", "ctx")):
+            raise RuntimeError("expected idle 100G data ports with the temporary addresses free")
+        original = {pci: mode(pci) for pci in pcis.values()}
+        original_nm = {dev: managed_mode(dev) for dev in pcis}
+        state.mkdir(mode=0o755)
+        (state / "before.json").write_text(
+            json.dumps(dict(roce=original, links=before, networkmanager=original_nm), indent=2) + "\n")
+
+        def interrupted(*_):
+            raise InterruptedError("native READ bandwidth setup interrupted")
+
+        signal.signal(signal.SIGTERM, interrupted)
+        try:
+            for pci, initial in original.items():
+                if initial != "true":
+                    set_mode(pci, "true")
+            for dev, cidrs in temporary.items():
+                # Driver reload can restart DHCP, which removes benchmark aliases
+                # after the first trial. Match the WRITE runner's port hold.
+                if managed_mode(dev) == "yes":
+                    run(NMCLI, "device", "set", dev, "managed", "no")
+                if managed_mode(dev) != "no":
+                    raise RuntimeError(f"{dev}: could not suspend NetworkManager for the benchmark")
+                run(IP, "link", "set", "dev", dev, "mtu", str(mtu), "up")
+                for cidr in cidrs:
+                    run(IP, "-4", "addr", "replace", cidr, "dev", dev)
+            (state / "ready").touch()
+            deadline = time.monotonic() + 780
+            while time.monotonic() < deadline and not Path(stop).exists():
+                time.sleep(0.25)
+        finally:
+            signal.signal(signal.SIGTERM, signal.SIG_IGN)
+            for pci, initial in original.items():
+                if mode(pci) != initial:
+                    set_mode(pci, initial)
+            last_error = "network state differs from before.json"
+            for _ in range(12):
+                time.sleep(2)
+                try:
+                    for dev, initial in original_nm.items():
+                        if managed_mode(dev) != initial:
+                            run(NMCLI, "device", "set", dev, "managed", initial)
+                    repair_ports(before, temporary)
+                    after = snapshot()
+                    modes = {pci: mode(pci) for pci in original}
+                    current_nm = {dev: managed_mode(dev) for dev in pcis}
+                    (state / "after.json").write_text(
+                        json.dumps(dict(roce=modes, links=after, networkmanager=current_nm), indent=2) + "\n")
+                    if modes == original and before == after and original_nm == current_nm:
+                        (state / "restored").touch()
+                        break
+                except (OSError, subprocess.SubprocessError) as error:
+                    last_error = str(error)
+            else:
+                raise RuntimeError(f"verify port restoration in {state}: {last_error}")
+
+
 if __name__ == "__main__":
-    main(*sys.argv[1:])
+    if sys.argv[1:2] == ["--bandwidth"]:
+        bandwidth_ports(*sys.argv[2:])
+    else:
+        main(*sys.argv[1:])

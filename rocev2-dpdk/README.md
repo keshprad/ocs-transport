@@ -37,6 +37,111 @@ For NCCL allreduce, use the `roce_dpdk0` verbs plugin and set
 `NCCL_BUFFSIZE=16777216` (16 MiB). The standalone ring bandwidth benchmark
 uses DPDK directly. [Recorded NCCL configuration](../allreduce/results/2026-12-01/slice-tuning/buffer-16MiB/config.json)
 
+## RDMA READ
+
+Use `--read` on both workers for an RC READ workload. The `tx` role posts
+READs and verifies the returned bytes. The `rx` role serves requests from
+its source buffer. Set the count with `--reads N` or with `--read --writes N`.
+The worker supports multiple QPs with one outstanding READ per QP. A large
+READ reserves one PSN per response packet. The requester retries from the
+first missing response PSN and completes after placing the final payload.
+
+READ uses TCP peer setup and one local SGE per work request. It works with
+standalone buffers, the memfd application, and the `roce_dpdk0` requester
+queues. A verbs requester uses a local-write MR. A verbs responder uses a
+remote-read MR. Set `--tx-mode scatter-gather` on the READ responder to
+gather its payload from application memory. For the single-QP hardware
+peer, use `roce_verbs_write ... --read` with the same workload. Its
+`--completion-latency N` option both sets the operation count and records
+application post-to-completion samples.
+
+To measure local application latency after building with `make`, run
+
+```sh
+python3 tests/memfd_latency.py memif /tmp/read-latency --read --memfd-app-latency
+```
+
+The [READ and WRITE benchmark report](results/read-write/2026-12-02-memif/README.md)
+has the three local comparison figures, trial data, and Spark preflight.
+
+### 64-byte Spark latency comparison
+
+On Spark-04, build the worker, application, provider, and native helper. Run
+the software preflight while the test ports are idle. Run the two scripts
+in order from a terminal that can authenticate sudo on Spark-04 and
+Spark-01. The native script temporarily enables hardware RoCE on the two
+benchmark functions and verifies its restoration on exit.
+
+```sh
+tests/run_spark_verbs_latency.sh read-write --check
+tests/run_spark_verbs_latency.sh read-write
+tests/run_spark_native_latency.sh --read-write
+```
+
+The runs use one 100 Gb/s link at Ethernet MTU 1500. Each profile measures
+five trials per operation, with 100 warm-ups and 1,000 timed completions per
+trial. The software profiles cover copy, scatter/gather, and scatter/gather
+with inlining enabled on both endpoints. The native profile measures
+`ibv_post_send` to completion on hardware. Set `ROCE_LATENCY_RESULT_ROOT`
+to collect both runs under the same directory.
+
+Pass the two run directories and a figure output directory to
+`python3 results/figures/plot_spark_read_write_latency.py`.
+See the [measured Spark comparison](results/read-write/2026-12-02-spark-latency/README.md)
+for the figure and archived trials.
+
+### Spark READ bandwidth
+
+The READ bandwidth runner reuses the installed one- and two-cable DPDK
+profiles and the full-duplex four-Spark ring. Build the worker, application,
+and provider from this checkout. The runner starts from Spark-04 and checks
+the stock profiles. It stages the READ executables under the WRITE release
+root in `/opt/ocs-roce-app-bw` and verifies they launch in the service sandbox
+before applying temporary overrides. Run the preflight before starting the
+benchmark from a terminal with sudo access to all four hosts.
+
+```sh
+python3 tests/run_spark_read_bandwidth.py /tmp/spark-read-bandwidth --check
+python3 tests/run_spark_read_bandwidth.py /tmp/spark-read-bandwidth --samples 3
+python3 results/figures/plot_spark_read_bandwidth.py /tmp/spark-read-bandwidth /tmp/spark-read-charts
+```
+
+The one-way cases measure payload leaving Spark-04 on one or two cables
+at MTU 1500 and 4200. The ring uses MTU 4200. Select `--case ring` and
+`--ring-profile inline`, `default`, or `memfd` to measure each DPDK series
+from slide 130. Use a separate output directory for each profile. The ring
+reports whole-trial verified goodput and shared-interval goodput from the
+same physical receive histogram used for WRITE.
+
+Build the pinned `ib_read_bw` from the repository root with
+`bash tools/build_perftest.sh`. From `rocev2-dpdk`, run the native controls
+separately from any DPDK profiles. The controller holds the selected 100G
+ports in hardware RoCE mode during each sweep and checks restoration.
+
+```sh
+python3 tests/run_spark_native_read_bandwidth.py /tmp/spark-read-hardware-1500 --mtu 1500 --check
+python3 tests/run_spark_native_read_bandwidth.py /tmp/spark-read-hardware-1500 --mtu 1500
+python3 tests/run_spark_native_read_bandwidth.py /tmp/spark-read-hardware-4200 --mtu 4200
+```
+
+The `--full-slide` plot mode requires every bandwidth series from slide 130.
+Keep the four one-way DPDK case directories in the plot input root. Place
+the hardware sweeps in `hardware-1500` and `hardware-4200` and the ring
+sweeps in `ring-default`, `ring-inline`, and `ring-memfd`.
+
+From `rocev2-dpdk`, build the mixed READ worker and native peer with
+`make mixed-read` and build the provider as for the DPDK sweeps. Run the
+mixed sweep separately from the native and DPDK sweeps. It checks one
+READ per QP before each measured series, then saves the results under
+`dpdk-to-hardware` and `hardware-to-dpdk` in the output directory. The
+labels follow payload direction from Spark-04. The requester on the other
+end keeps one READ outstanding on each of 16 QPs per path.
+
+```sh
+python3 tests/spark_mixed_read/controller.py /tmp/spark-mixed-read --check
+python3 tests/spark_mixed_read/controller.py /tmp/spark-mixed-read
+```
+
 ## Application-owned buffers
 
 Append `--app-socket PATH` to the `roce_write` arguments on each

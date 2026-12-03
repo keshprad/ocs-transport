@@ -167,7 +167,8 @@ static int post_batch(struct native_qp *state, uint32_t first, uint32_t count, u
             .wr_id = write_id(state, first + i),
             .next = i + 1 < count ? &writes[i + 1] : NULL,
             .sg_list = segments[i], .num_sge = two_sges ? 2 : 1,
-            .opcode = IBV_WR_RDMA_WRITE, .send_flags = IBV_SEND_SIGNALED,
+            .opcode = config->flags & ROCE_NATIVE_QUEUE_READ ? IBV_WR_RDMA_READ : IBV_WR_RDMA_WRITE,
+            .send_flags = IBV_SEND_SIGNALED,
             .wr.rdma = { .remote_addr = target,
                          .rkey = alternate ? state->run->auxiliary.rkey : config->remote_rkey },
         };
@@ -216,7 +217,9 @@ static int reap_completions(const struct native_qp *state, uint32_t posted, uint
         const struct ibv_wc *wc = &completions[i];
         if (wc->status != IBV_WC_SUCCESS)
             return -EIO;
-        if (wc->opcode != IBV_WC_RDMA_WRITE || wc->qp_num != state->resources.qp->qp_num ||
+        enum ibv_wc_opcode opcode = state->run->config.flags & ROCE_NATIVE_QUEUE_READ ?
+            IBV_WC_RDMA_READ : IBV_WC_RDMA_WRITE;
+        if (wc->opcode != opcode || wc->qp_num != state->resources.qp->qp_num ||
             wc->wr_id != write_id(state, state->completed + (uint32_t)i))
             return -EPROTO;
     }
@@ -438,7 +441,10 @@ bool roce_app_run_native(struct ibv_pd *pd, const struct ibv_mr *second_mr, cons
                 error = roce_native_connect_qp(queues[i].resources.qp, &run.config, i);
         }
     }
-    const char *latency = secure_getenv(memfd ? "ROCE_DPDK_MEMFD_WRITE_LATENCY" : "ROCE_DPDK_APP_WRITE_LATENCY");
+    bool read = run.config.flags & ROCE_NATIVE_QUEUE_READ;
+    const char *latency = secure_getenv(read ?
+        (memfd ? "ROCE_DPDK_MEMFD_READ_LATENCY" : "ROCE_DPDK_APP_READ_LATENCY") :
+        (memfd ? "ROCE_DPDK_MEMFD_WRITE_LATENCY" : "ROCE_DPDK_APP_WRITE_LATENCY"));
     if (!error && latency && !strcmp(latency, "1")) {
         if (post_batch != 1 || run.config.qps != 1 || (memfd && run.config.local_lkey)) {
             error = EINVAL;
@@ -482,10 +488,10 @@ bool roce_app_run_native(struct ibv_pd *pd, const struct ibv_mr *second_mr, cons
     }
     if (run.latency_ns)
         for (uint32_t i = 0; i < run.config.writes; ++i)
-            printf("WRITE_LATENCY sequence=%u bytes=%u elapsed_ns=%" PRIu64 "\n",
-                   i + 1, run.config.write_size, run.latency_ns[i]);
+            printf("%s_LATENCY sequence=%u bytes=%u elapsed_ns=%" PRIu64 "\n",
+                   read ? "READ" : "WRITE", i + 1, run.config.write_size, run.latency_ns[i]);
     free(run.latency_ns);
-    printf("Application observed %u WRITE completions per QP%s\n", run.config.writes,
+    printf("Application observed %u %s completions per QP%s\n", run.config.writes, read ? "READ" : "WRITE",
            memfd ? "" : " via libibverbs");
     if (scatter_gather && post_batch == 1 && (!memfd || session_bulk))
         printf("APP_SERIAL_COMPLETIONS writes_per_qp=%u\n", run.config.writes);

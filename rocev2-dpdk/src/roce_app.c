@@ -44,6 +44,7 @@ enum {
     APP_SESSION = 1u << 9,
     APP_SESSION_BULK = 1u << 10,
     APP_REGISTERED_MEMFD_QUEUE = 1u << 11,
+    APP_RDMA_READ = 1u << 12,
     APP_CONNECT = 'A',
     APP_LISTEN = 'L',
     APP_ESTABLISHED = 'E',
@@ -252,12 +253,13 @@ static bool receive_local_memory(struct roce_app_memory *memory, size_t length,
 }
 
 static bool receive_verbs_memory(struct roce_app_memory *memory, struct roce_mr_server *registrations,
-                                 pid_t pid, size_t bytes, bool sender, bool dma_writable)
+                                 pid_t pid, size_t bytes, bool sender, bool read, bool dma_writable)
 {
     uint32_t lkey;
     if (!receive_app_message(memory->socket, &lkey, sizeof(lkey)))
         return false;
-    uint32_t access = sender ? 0 : ROCE_MR_IPC_WRITE | ROCE_MR_IPC_REMOTE_WRITE;
+    uint32_t access = read ? (sender ? ROCE_MR_IPC_WRITE : ROCE_MR_IPC_REMOTE_READ) :
+        (sender ? 0 : ROCE_MR_IPC_WRITE | ROCE_MR_IPC_REMOTE_WRITE);
     if (dma_writable)
         access |= ROCE_MR_IPC_WRITE;
     int error = roce_mr_acquire(registrations, pid, lkey, access, &memory->mr);
@@ -331,7 +333,8 @@ bool roce_app_attach(const char *path, const struct roce_lab_options *options,
                  (config->multi_mr_writes ? APP_MULTI_MR_WRITES : 0) |
                  (options->multi_mr_targets ? APP_MULTI_MR_TARGETS : 0) |
                  (options->app_session ? APP_SESSION : 0) |
-                 (options->session_bulk ? APP_SESSION_BULK : 0),
+                 (options->session_bulk ? APP_SESSION_BULK : 0) |
+                 (options->read ? APP_RDMA_READ : 0),
         .post_batch = config->post_batch,
     };
     if (!configure_peer(socket, &pid) || !send_app_message(socket, &workload, sizeof(workload)))
@@ -347,8 +350,9 @@ bool roce_app_attach(const char *path, const struct roce_lab_options *options,
     }
 
     bool received = registrations ?
-        receive_verbs_memory(&attached, registrations, pid, (size_t)bytes, options->sender, config->dma_writable) :
-        receive_local_memory(&attached, length, options->sender, config->dma_writable);
+        receive_verbs_memory(&attached, registrations, pid, (size_t)bytes, options->sender, options->read,
+                             config->dma_writable) :
+        receive_local_memory(&attached, length, options->sender != options->read, config->dma_writable);
     if (!received)
         goto disconnect;
     if ((config->multi_mr_writes || (options->app_session && options->multi_mr_targets)) && !attached.mr.scope) {
@@ -418,6 +422,7 @@ bool roce_app_offer_native(struct roce_app_memory *memory, const struct roce_lab
         .local_ipv4 = local->data.ipv4, .peer_ipv4 = peer->data.ipv4,
         .flags = !options->sender ? ROCE_NATIVE_QUEUE_RECEIVE_ONLY :
                  ((options->app_session ? ROCE_NATIVE_QUEUE_SESSION : 0) |
+                  (options->read ? ROCE_NATIVE_QUEUE_READ : 0) |
                   (memory->multi_mr_writes ? ROCE_NATIVE_QUEUE_MULTI_MR : 0) |
                   (options->multi_mr_targets ? ROCE_NATIVE_QUEUE_REMOTE_MRS : 0)),
         .local_address = local->region.address, .remote_address = peer->region.address,
@@ -1010,7 +1015,7 @@ struct app_verbs {
 };
 
 static bool register_verbs_memory(struct app_verbs *verbs, uint8_t *buffer, size_t length,
-                                  bool sender, bool dma_writable)
+                                  bool sender, bool read, bool dma_writable)
 {
     verbs->context = roce_native_open_device();
     if (!verbs->context)
@@ -1018,7 +1023,8 @@ static bool register_verbs_memory(struct app_verbs *verbs, uint8_t *buffer, size
     verbs->pd = ibv_alloc_pd(verbs->context);
     if (!verbs->pd)
         return false;
-    int access = sender ? 0 : IBV_ACCESS_LOCAL_WRITE | IBV_ACCESS_REMOTE_WRITE;
+    int access = read ? (sender ? IBV_ACCESS_LOCAL_WRITE : IBV_ACCESS_REMOTE_READ) :
+        (sender ? 0 : IBV_ACCESS_LOCAL_WRITE | IBV_ACCESS_REMOTE_WRITE);
     if (dma_writable)
         access |= IBV_ACCESS_LOCAL_WRITE;
     verbs->mr = ibv_reg_mr(verbs->pd, buffer, length, access);
@@ -1135,7 +1141,7 @@ bool roce_app_write(const char *path, const char *registration_device)
     if (workload.version != APP_VERSION || workload.sender > 1 ||
         (workload.flags & ~(APP_USE_CM | APP_USE_VERBS_MR | APP_WRITE_DMA_ALIAS | APP_SCATTER_GATHER |
                              APP_NATIVE_QUEUES | APP_RDMACM | APP_TWO_SGE_WRITES | APP_MULTI_MR_WRITES |
-                             APP_MULTI_MR_TARGETS | APP_REGISTERED_MEMFD_QUEUE | session_flags)) ||
+                             APP_MULTI_MR_TARGETS | APP_REGISTERED_MEMFD_QUEUE | APP_RDMA_READ | session_flags)) ||
         (workload.flags & session_flags) != (session_bulk ? session_flags : 0) ||
         workload.reserved || !workload.post_batch || workload.post_batch > workload.writes ||
         !workload.qps || workload.qps > ROCE_LAB_MAX_QPS || !workload.workers ||
@@ -1144,6 +1150,7 @@ bool roce_app_write(const char *path, const char *registration_device)
         goto disconnect;
     }
     bool in_band_cm = (workload.flags & APP_USE_CM) != 0;
+    bool read = (workload.flags & APP_RDMA_READ) != 0;
     bool verbs_mr = (workload.flags & APP_USE_VERBS_MR) != 0;
     bool native_queues = (workload.flags & APP_NATIVE_QUEUES) != 0;
     bool registered_memfd = (workload.flags & APP_REGISTERED_MEMFD_QUEUE) != 0;
@@ -1159,6 +1166,7 @@ bool roce_app_write(const char *path, const char *registration_device)
     const char *external_qp = secure_getenv("ROCE_DPDK_CM_EXTERNAL_QP");
     bool owned_qp = rdmacm && (!external_qp || strcmp(external_qp, "1"));
     if ((verbs_mr && registration_device) || native_queues != (workload.sender != 0) ||
+        (read && (in_band_cm || session_bulk || two_sge_writes || multiple_targets || rdmacm)) ||
         (registered_memfd && (!native_queues || !verbs_mr || session_bulk)) ||
         (session_bulk && (in_band_cm || two_sge_writes || multiple_targets)) ||
         (multi_mr_writes && !two_sge_writes) ||
@@ -1215,7 +1223,7 @@ bool roce_app_write(const char *path, const char *registration_device)
             roce_lab_fill_range(buffer + offset + second, first, offset, true);
         }
     } else {
-        roce_lab_fill(buffer, bytes, workload.sender);
+        roce_lab_fill(buffer, bytes, !!workload.sender != read);
     }
     struct app_verbs verbs = {0};
     struct app_cm_queue queue = { .socket = socket, .fd = -1, .receiver = !workload.sender };
@@ -1223,7 +1231,7 @@ bool roce_app_write(const char *path, const char *registration_device)
     if (verbs_mr) {
         bool dma_writable = (workload.flags & APP_WRITE_DMA_ALIAS) != 0;
         offered = (!(multi_mr_writes || auxiliary_receive) || !setenv("ROCE_DPDK_MR_PD_SCOPE", "1", 1)) &&
-                  register_verbs_memory(&verbs, buffer, bytes, workload.sender, dma_writable);
+                  register_verbs_memory(&verbs, buffer, bytes, workload.sender, read, dma_writable);
         if (offered && secondary) {
             int access = auxiliary_receive ? IBV_ACCESS_LOCAL_WRITE | IBV_ACCESS_REMOTE_WRITE :
                          (dma_writable ? IBV_ACCESS_LOCAL_WRITE : 0);
@@ -1253,7 +1261,7 @@ bool roce_app_write(const char *path, const char *registration_device)
         }
     } else {
         if (registration_device)
-            region = pin_mapping(registration_device, buffer, length, workload.sender);
+            region = pin_mapping(registration_device, buffer, length, !!workload.sender != read);
         offered = region >= 0 && send_mapping(socket, region, registration_device ? APP_PINNED : APP_MEMFD);
     }
     const char *app_bw = secure_getenv("ROCE_DPDK_APP_BW");

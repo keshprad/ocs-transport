@@ -19,13 +19,15 @@ HISTORICAL = RESULTS.parents[1] / "results/20261110T021852Z-4cacd141-client/resu
 KEYS = ("median_us", "p95_us", "p99_us", "max_us")
 
 
-def native_summary(directory):
+def native_summary(directory, operation="WRITE"):
     text = (directory / "tx.log").read_text()
-    rows = re.findall(r"^WRITE_LATENCY sequence=(\d+) bytes=(\d+) elapsed_ns=(\d+)$", text, re.M)
+    rows = re.findall(rf"^{operation}_LATENCY sequence=(\d+) bytes=(\d+) elapsed_ns=(\d+)$", text, re.M)
+    verification = "local" if operation == "READ" else "peer"
     if (len(rows) != 1100 or any(int(seq) != i or size != "64" or int(ns) <= 0
                                  for i, (seq, size, ns) in enumerate(rows, 1)) or
-            "WRITE complete: 70400 bytes, native verbs completion, peer verified" not in text.splitlines() or
-            "WRITE verified: 70400 bytes in native registered memory" not in (directory / "rx.log").read_text().splitlines()):
+            f"{operation} complete: 70400 bytes, native verbs completion, {verification} verified" not in text.splitlines() or
+            f"{operation} verified: 70400 bytes in native registered memory" not in
+            (directory / "rx.log").read_text().splitlines()):
         raise ValueError("incomplete or unverified native latency trial")
     ns = sorted(int(t) for _, _, t in rows[100:])
     values = (median(ns), ns[ceil(.95 * len(ns)) - 1], ns[ceil(.99 * len(ns)) - 1], max(ns))
@@ -198,13 +200,16 @@ if __name__ == "__main__":
     mode.add_argument("--verbs-comparison", action="store_true", help="plot archived roce_dpdk0 and matched baselines")
     mode.add_argument("--application-tx-modes", action="store_true", help="compare verbs scatter/gather, copy and hardware")
     mode.add_argument("--summarize", type=Path, help="validate a native run and save its summary without plotting")
+    p.add_argument("--operation", choices=("read", "write"), default="write", help="operation in the native summary")
     p.add_argument("--memfd-app", type=Path, help="sender summary for the serialized memfd application run")
     p.add_argument("--output", type=Path, default=FIGURES)
     args = p.parse_args()
     if args.memfd_app and not args.verbs_comparison:
         p.error("--memfd-app requires --verbs-comparison")
+    if args.operation == "read" and not args.summarize:
+        p.error("--operation read requires --summarize")
     if args.summarize:
-        result = native_summary(args.summarize)
+        result = native_summary(args.summarize, args.operation.upper())
         (args.summarize / "summary.json").write_text(json.dumps(result, indent=2) + "\n")
         print(json.dumps(result, indent=2))
     elif args.application_tx_modes:

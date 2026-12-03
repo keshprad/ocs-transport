@@ -640,7 +640,7 @@ static void check_disconnected_write(struct roce_mr_server *server, int fd, pid_
     struct roce_packet packet = {
         .src = responder.qp.peer, .dst = responder.qp.local, .qpn = responder.qp.local_qpn,
         .opcode = ROCE_WRITE_FIRST, .pkey = ROCE_PKEY, .psn = 17,
-        .remote_address = keys.iova + 16, .rkey = keys.rkey, .write_length = 257,
+        .remote_address = keys.iova + 16, .rkey = keys.rkey, .reth_length = 257,
         .payload = payload, .payload_length = sizeof(payload),
     };
     struct roce_packet feedback;
@@ -664,7 +664,7 @@ static void check_disconnected_write(struct roce_mr_server *server, int fd, pid_
 
     packet.opcode = ROCE_WRITE_ONLY;
     packet.psn++;
-    packet.write_length = 1;
+    packet.reth_length = 1;
     packet.payload = (const uint8_t *)"X";
     assert(roce_responder_receive(&responder, &packet, &feedback));
     assert(feedback.syndrome == ROCE_NAK_ACCESS && responder.failed && responder.bytes_received == 257);

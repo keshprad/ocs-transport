@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Measure latency for one outstanding DPDK RoCEv2 WRITE."""
+"""Measure latency for one outstanding DPDK RoCEv2 READ or WRITE."""
 
 import argparse
 from contextlib import ExitStack
@@ -65,6 +65,8 @@ def endpoint(stack, args, role, cpu, tmp, local):
     argv = eal + ["--", role, str(args.size), "127.0.0.1", str(args.control_port), data_ip,
                   str(args.pmtu), port, "--qps", "1", "--workers", "1", "--writes", str(writes),
                   "--report-bw", "--prefault-app", "--app-socket", app_socket]
+    if args.read:
+        argv.append("--read")
     app_env = None
     if args.verbs:
         mr_socket = str(tmp / "mr.sock")
@@ -72,16 +74,16 @@ def endpoint(stack, args, role, cpu, tmp, local):
         app_env = {**os.environ, "ROCE_DPDK_MR_SOCKET": mr_socket}
         if role == "tx":
             argv += ["--verbs-queues", "--app-post-batch", "1"]
-            app_env["ROCE_DPDK_APP_WRITE_LATENCY"] = "1"
+            app_env[f"ROCE_DPDK_APP_{args.operation}_LATENCY"] = "1"
     elif args.memfd_app_latency and role == "tx":
         argv += ["--app-post-batch", "1"]
-        app_env = {**os.environ, "ROCE_DPDK_MEMFD_WRITE_LATENCY": "1"}
+        app_env = {**os.environ, f"ROCE_DPDK_MEMFD_{args.operation}_LATENCY": "1"}
+    if role == ("rx" if args.read else "tx"):
+        argv += ["--tx-mode", args.verbs_app_tx_mode or args.tx_mode or "scatter-gather",
+                 "--send-window", "256", "--tx-burst", "16"]
     if role == "tx":
-        if args.verbs_app_tx_mode:
-            argv += ["--tx-mode", args.verbs_app_tx_mode]
-        else:
-            argv += ["--scatter-gather", "--report-latency"]
-        argv += ["--send-window", "256", "--tx-burst", "16"]
+        if not args.verbs_app_tx_mode and args.tx_mode != "copy":
+            argv.append("--report-latency")
     log = args.output / f"{role}-worker.log"
     app_log = args.output / f"{role}-app.log"
     (args.output / f"{role}-command.json").write_text(json.dumps(argv, indent=2) + "\n")
@@ -100,11 +102,11 @@ def endpoint(stack, args, role, cpu, tmp, local):
 
 
 def summarize_samples(args, log):
-    rows = re.findall(r"^WRITE_LATENCY sequence=(\d+) bytes=(\d+) elapsed_ns=(\d+)$", log, re.M)
+    rows = re.findall(rf"^{args.operation}_LATENCY sequence=(\d+) bytes=(\d+) elapsed_ns=(\d+)$", log, re.M)
     count = args.warmup + args.samples
     if len(rows) != count or any((int(seq), int(size)) != (i, args.size) or int(ns) <= 0
                                  for i, (seq, size, ns) in enumerate(rows, 1)):
-        raise ValueError("Missing or invalid per-WRITE timing samples")
+        raise ValueError(f"Missing or invalid {args.operation} timing samples")
     ns = sorted(int(row[2]) for row in rows[args.warmup:])
     return dict(median_us=median(ns) / 1000, p95_us=ns[math.ceil(.95 * len(ns)) - 1] / 1000,
                 p99_us=ns[math.ceil(.99 * len(ns)) - 1] / 1000, max_us=max(ns) / 1000)
@@ -113,19 +115,21 @@ def summarize_samples(args, log):
 def summarize(args):
     worker = (args.output / "tx-worker.log").read_text()
     count = args.warmup + args.samples
-    done = re.search(r"^WRITE complete: (\d+) bytes, \d+ packets, (\d+) retries, peer verified$", worker, re.M)
+    pattern = (r"^READ complete: (\d+) bytes verified, \d+ response packets, (\d+) retries$" if args.read else
+               r"^WRITE complete: (\d+) bytes, \d+ packets, (\d+) retries, peer verified$")
+    done = re.search(pattern, worker, re.M)
     if not done or int(done[1]) != count * args.size:
         raise ValueError("Missing peer verification")
     result = dict(verified_bytes=int(done[1]), retries=int(done[2]))
     if args.verbs_app_tx_mode:
-        if not re.search(rf"^BANDWIDTH role=tx .* tx_mode={args.verbs_app_tx_mode}$", worker, re.M):
+        if not args.read and not re.search(rf"^BANDWIDTH role=tx .* tx_mode={args.verbs_app_tx_mode}$", worker, re.M):
             raise ValueError("Worker did not confirm the requested TX mode")
-    else:
+    elif args.tx_mode != "copy":
         result.update(summarize_samples(args, worker))
     if args.verbs or args.memfd_app_latency:
         app = (args.output / "tx-app.log").read_text()
         suffix = " via libibverbs" if args.verbs else ""
-        if f"Application observed {count} WRITE completions per QP{suffix}" not in app.splitlines():
+        if f"Application observed {count} {args.operation} completions per QP{suffix}" not in app.splitlines():
             raise ValueError("Missing application completions")
         result["application"] = summarize_samples(args, app)
     return result
@@ -152,7 +156,12 @@ def main():
     p.add_argument("--samples", type=int, default=1000)
     p.add_argument("--warmup", type=int, default=100)
     p.add_argument("--pmtu", type=int, choices=(256, 512, 1024, 2048, 4096), default=1024)
+    p.add_argument("--read", action="store_true", help="issue RDMA READs")
+    p.add_argument("--tx-mode", choices=("copy", "scatter-gather"), help="payload transmitter mode")
     args = p.parse_args()
+    args.operation = "READ" if args.read else "WRITE"
+    if args.tx_mode == "copy" and not (args.memfd_app_latency or args.verbs):
+        p.error("copy mode requires application timing")
     cpus = sorted(os.sched_getaffinity(0))
     local = args.mode == "memif"
     if (not 1 <= args.size <= 2**32-1 or args.samples < 1 or args.warmup < 0 or
@@ -173,14 +182,13 @@ def main():
         p.error("memfd application timing needs a dedicated application CPU on a physical host")
     args.output.mkdir(parents=True, exist_ok=False)
     metadata = dict(mode=args.mode, host=socket.gethostname(), kernel=platform.release(),
-                    size=args.size, warmup=args.warmup, samples=args.samples, pmtu=args.pmtu,
+                    size=args.size, warmup=args.warmup, samples=args.samples, pmtu=args.pmtu, operation=args.operation,
                     binary_sha256={name: hashlib.sha256((args.bin_dir / name).read_bytes()).hexdigest()
                                    for name in ("roce_write", "roce_app_write")})
     metadata["transport"] = "roce_dpdk0" if args.verbs else "memfd"
     if args.mlx5_tx_inline:
         metadata["mlx5_txqs_min_inline"] = 0 if args.mlx5_tx_inline == "enabled" else "driver default"
-    if args.verbs_app_tx_mode:
-        metadata["tx_mode"] = args.verbs_app_tx_mode
+    metadata["tx_mode"] = args.verbs_app_tx_mode or args.tx_mode or "scatter-gather"
     if args.memfd_app_latency:
         metadata["memfd_app_latency"] = True
     if args.app_cpu is not None:

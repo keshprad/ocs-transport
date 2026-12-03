@@ -30,6 +30,7 @@ def command(cpu, directory, role, size, port, ip, pmtu, *, mac=None):
 
 def check(size, rx_mtu, tx_mtu, rx_cpu, tx_cpu, options=(), writes=1, qps=1, workers=1, gate_port=0):
     total = size * writes * qps
+    read = "--read" in options
     if writes != 1:
         options = (*options, "--writes", str(writes))
     if qps != 1:
@@ -56,10 +57,12 @@ def check(size, rx_mtu, tx_mtu, rx_cpu, tx_cpu, options=(), writes=1, qps=1, wor
                     capture_output=True, text=True, timeout=15, check=False,
                 )
                 assert sender.returncode == 0, sender.stdout + sender.stderr
-                assert f"WRITE complete: {total} bytes" in sender.stdout, sender.stdout
+                complete = "READ complete" if read else "WRITE complete"
+                assert f"{complete}: {total} bytes" in sender.stdout, sender.stdout
                 stdout, stderr = receiver.communicate(timeout=8)
                 assert receiver.returncode == 0, stdout + stderr
-                assert f"WRITE verified: {total} bytes" in stdout, stdout
+                verified = "READ served" if read else "WRITE verified"
+                assert f"{verified}: {total} bytes" in stdout, stdout
                 print(sender.stdout.strip())
                 if "--report-bw" in options:
                     for side, output in (("tx", sender.stdout), ("rx", stdout)):
@@ -122,10 +125,14 @@ def main():
     check(8195, 1024, 1024, cpus[0], cpus[1], ("--queue-window", "7"), writes=3, qps=16)
     check(1048579, 1024, 1024, cpus[0], cpus[1],
           ("--report-bw", "--tx-burst", "16", "--send-window", "256"), writes=3, qps=16)
+    check(3, 1024, 1024, cpus[0], cpus[1], ("--read",), writes=2)
+    check(1027, 1024, 512, cpus[0], cpus[1], ("--read", "--report-bw"), writes=521, qps=2)
     if len(cpus) >= 4:
         check(1048579, 1024, 1024, cpus[:2], cpus[2:4],
               ("--report-bw", "--tx-burst", "16", "--send-window", "256"), writes=3, qps=3, workers=2)
         check_start_gate(cpus[:4])
+        check(1048579, 1024, 1024, cpus[:2], cpus[2:4],
+              ("--read", "--report-bw", "--tx-burst", "16"), writes=3, qps=3, workers=2)
 
 
 if __name__ == "__main__":

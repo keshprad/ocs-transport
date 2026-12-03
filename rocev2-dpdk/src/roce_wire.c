@@ -45,11 +45,16 @@ static size_t extension_size(enum roce_opcode opcode, bool cm)
     switch (opcode) {
     case ROCE_WRITE_FIRST:
     case ROCE_WRITE_ONLY:
+    case ROCE_READ_REQUEST:
         return RETH;
     case ROCE_WRITE_MIDDLE:
     case ROCE_WRITE_LAST:
+    case ROCE_READ_MIDDLE:
         return 0;
     case ROCE_ACK:
+    case ROCE_READ_FIRST:
+    case ROCE_READ_LAST:
+    case ROCE_READ_ONLY:
         return AETH;
     case ROCE_CM_SEND_ONLY:
         break;
@@ -57,12 +62,17 @@ static size_t extension_size(enum roce_opcode opcode, bool cm)
     return SIZE_MAX;
 }
 
+static bool header_only(enum roce_opcode opcode)
+{
+    return opcode == ROCE_ACK || opcode == ROCE_READ_REQUEST;
+}
+
 static bool valid_packet(const struct roce_packet *p)
 {
     return p->payload_length <= ROCE_MAX_PMTU && (!p->payload_length || p->payload) &&
            (!p->payload_tail_length || (p->payload_tail && p->payload_tail_length < p->payload_length)) &&
            p->udp_source && p->qpn <= ROCE_PSN_MASK && p->psn <= ROCE_PSN_MASK &&
-           p->msn <= ROCE_PSN_MASK && (p->opcode != ROCE_ACK || !p->payload_length);
+           p->msn <= ROCE_PSN_MASK && (!header_only(p->opcode) || !p->payload_length);
 }
 
 static void encode_header(uint8_t *frame, const struct roce_packet *p, size_t extension,
@@ -100,7 +110,7 @@ static void encode_header(uint8_t *frame, const struct roce_packet *p, size_t ex
         write_be(ext, 4, (uint32_t)(p->remote_address >> 32));
         write_be(ext + 4, 4, (uint32_t)p->remote_address);
         write_be(ext + 8, 4, p->rkey);
-        write_be(ext + 12, 4, p->write_length);
+        write_be(ext + 12, 4, p->reth_length);
     } else if (extension == AETH) {
         ext[0] = p->syndrome;
         write_be(ext + 1, 3, p->msn);
@@ -196,7 +206,7 @@ static bool decode_packet(struct roce_packet *packet, const uint8_t *frame, size
     if ((body & 3) || (bth[1] & 0x0f) || extension == SIZE_MAX || extension + pad > body)
         return false;
     size_t payload_length = body - extension - pad;
-    if (payload_length > ROCE_MAX_PMTU || (opcode == ROCE_ACK && (payload_length || pad)))
+    if (payload_length > ROCE_MAX_PMTU || (header_only(opcode) && (payload_length || pad)))
         return false;
     const uint8_t *ext = bth + BTH;
     /* QP1 uses UD, so the AckReq bit has no effect. Linux RXE can set it on GSI. */
@@ -224,7 +234,7 @@ static bool decode_packet(struct roce_packet *packet, const uint8_t *frame, size
     if (extension == RETH) {
         p.remote_address = (uint64_t)read_be(ext, 4) << 32 | read_be(ext + 4, 4);
         p.rkey = read_be(ext + 8, 4);
-        p.write_length = read_be(ext + 12, 4);
+        p.reth_length = read_be(ext + 12, 4);
     } else if (extension == AETH) {
         p.syndrome = ext[0];
         p.msn = read_be(ext + 1, 3);

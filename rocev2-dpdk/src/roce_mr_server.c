@@ -80,14 +80,14 @@ static bool available_key(const struct roce_mr_server *server, uint32_t key)
     return true;
 }
 
-static int allocate_keys(const struct roce_mr_server *server, bool remote_write,
+static int allocate_keys(const struct roce_mr_server *server, bool remote_access,
                          struct roce_mr_reply *reply)
 {
     do {
         if (getentropy(&reply->lkey, sizeof(reply->lkey)) < 0)
             return errno;
     } while (!available_key(server, reply->lkey));
-    if (remote_write) {
+    if (remote_access) {
         do {
             if (getentropy(&reply->rkey, sizeof(reply->rkey)) < 0)
                 return errno;
@@ -100,7 +100,7 @@ static bool valid_request(const struct roce_mr_server *server, const struct roce
 {
     size_t mask = server->page_size - 1;
     bool writable = request->access & ROCE_MR_IPC_WRITE;
-    return !(request->access & ~(ROCE_MR_IPC_WRITE | ROCE_MR_IPC_REMOTE_WRITE)) &&
+    return !(request->access & ~(ROCE_MR_IPC_WRITE | ROCE_MR_IPC_REMOTE_WRITE | ROCE_MR_IPC_REMOTE_READ)) &&
            (!(request->access & ROCE_MR_IPC_REMOTE_WRITE) || writable) &&
            request->length && request->length - 1 <= UINT64_MAX - request->iova &&
            request->offset == (request->iova & mask) &&
@@ -123,7 +123,7 @@ static int install_mapping(struct roce_mr_server *server, struct roce_mr_registr
         ioctl(fd, ROCE_MR_GET_INFO, &info) != 0 || info.abi_version != ROCE_MR_ABI_VERSION ||
         info.length != request->mapped_length || info.access != (writable ? ROCE_MR_ACCESS_LOCAL_WRITE : 0))
         return EACCES;
-    int error = allocate_keys(server, request->access & ROCE_MR_IPC_REMOTE_WRITE, reply);
+    int error = allocate_keys(server, request->access & (ROCE_MR_IPC_REMOTE_WRITE | ROCE_MR_IPC_REMOTE_READ), reply);
     if (error)
         return error;
 
@@ -451,10 +451,11 @@ uint8_t *roce_mr_resolve_write(void *ctx, uint32_t rkey, uint64_t address, uint3
     if (destination->active.server || !rkey || !roce_mr_lease_live(anchor))
         return NULL;
 
-    /* A nonzero anchor rkey already grants remote write access for its retained mapping. */
+    /* The lease keeps the anchor registration and its access flags stable. */
     if (rkey == anchor->rkey)
-        return write_address(destination->primary_buffer, destination->primary_iova, destination->primary_length,
-                             address, length);
+        return (anchor->registration->request.access & ROCE_MR_IPC_REMOTE_WRITE) ?
+            write_address(destination->primary_buffer, destination->primary_iova, destination->primary_length,
+                          address, length) : NULL;
     if (!destination->allow_related || !anchor->scope)
         return NULL;
 

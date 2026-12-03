@@ -79,14 +79,14 @@ def select_gid(output, local_ip):
     return candidates[0]
 
 
-def read_port(commands, host, port):
+def read_port(commands, host, port, *, mtu=LINK_MTU):
     param = commands.run(host, "devlink", "dev", "param", "show", f"pci/{port.pci}", "name", "enable_roce")
     require("cmode driverinit value true" in param, f"{host} {port.pci}: enable native RoCE first")
     link = json.loads(commands.run(host, "ip", "-j", "-4", "address", "show", "dev", port.interface))
-    require(len(link) == 1 and link[0].get("operstate") == "UP" and link[0].get("mtu") == LINK_MTU
+    require(len(link) == 1 and link[0].get("operstate") == "UP" and link[0].get("mtu") == mtu
             and any(item.get("local") == port.address and item.get("prefixlen") == 30
                     for item in link[0].get("addr_info", [])),
-            f"{host} {port.interface}: expected a live MTU {LINK_MTU} link with {port.address}/30")
+            f"{host} {port.interface}: expected a live MTU {mtu} link with {port.address}/30")
     speed = int(commands.run(host, "cat", f"/sys/class/net/{port.interface}/speed").strip())
     require(speed > 0, f"{host} {port.interface}: unavailable link speed ({speed} Mb/s)")
 
@@ -110,7 +110,7 @@ done'''
     device, index = select_gid(commands.run(host, "bash", "-c", command, "find-gid", port.pci,
                                             port.interface), port.address)
     return {"pci": port.pci, "interface": port.interface, "data_ip": port.address,
-            "device": device, "port": 1, "gid_index": index, "speed_mbps": speed, "mtu": LINK_MTU}
+            "device": device, "port": 1, "gid_index": index, "speed_mbps": speed, "mtu": mtu}
 
 
 def verify_version(commands, host, binary):
@@ -198,7 +198,7 @@ def parse_rate(output, port, profile):
     return {"iterations": int(iterations), "payload_gbps": float(rate)}
 
 
-def parse_windows(trace):
+def parse_windows(trace, *, sample_us=SAMPLE_US):
     def microseconds(match):
         return int(match[1]) * 1_000_000 + int(match[2])
 
@@ -209,7 +209,7 @@ def parse_windows(trace):
     require(len(timers) == len(alarms) == 3, "expected three native perftest timer boundaries")
     require(timers[0] < alarms[0] < alarms[1] < alarms[2],
             "native perftest timer boundaries are out of order")
-    require(abs(alarms[1] - alarms[0] - SAMPLE_US) <= 250_000, "unexpected native sample duration")
+    require(abs(alarms[1] - alarms[0] - sample_us) <= 250_000, "unexpected native sample duration")
     return {"load_start_us": timers[0], "sample_start_us": alarms[0],
             "sample_end_us": alarms[1], "load_end_us": alarms[2]}
 

@@ -10,21 +10,23 @@ from roce_wire_reference import ipv4_checksum, ipv4_icrc
 
 CLI = Path(__file__).with_name("roce_wire_cli")
 PAYLOAD = bytes.fromhex("2435465768")
-OPCODES = (0x0A, 0x06, 0x07, 0x08, 0x11)
+OPCODES = (0x0A, 0x06, 0x07, 0x08, 0x11, 0x0C, 0x0D, 0x0E, 0x0F, 0x10)
+WITH_RETH = (0x0A, 0x06, 0x0C)
+WITH_AETH = (0x11, 0x0D, 0x0F, 0x10)
+HEADER_ONLY = (0x11, 0x0C)
 
 
 def fixture(opcode, *, tos=0, ttl=64, payload=PAYLOAD):
-    write = opcode != 0x11
-    data = payload if write else b""
+    data = b"" if opcode in HEADER_ONLY else payload
     pad = (-len(data)) % 4
     bth = struct.pack(
-        "!BBHII", opcode, pad << 4, 0xFFFF, 0x123456, (int(write) << 31) | 0xABCDEF
+        "!BBHII", opcode, pad << 4, 0xFFFF, 0x123456, (int(opcode < 0x0D) << 31) | 0xABCDEF
     )
     ext = b""
-    if opcode in (0x0A, 0x06):
-        ext = struct.pack("!QII", 0xFEDCBA9876543210, 0x10A0B0C0, len(data))
-    elif opcode == 0x11:
-        ext = struct.pack("!I", 0x60C0FFEE)
+    if opcode in WITH_RETH:
+        ext = struct.pack("!QII", 0xFEDCBA9876543210, 0x10A0B0C0, len(payload))
+    elif opcode in WITH_AETH:
+        ext = struct.pack("!I", 0x60C0FFEE if opcode == 0x11 else 0x1FC0FFEE)
     tail = ext + data + bytes(pad)
     udp_size = 8 + len(bth) + len(tail) + 4
     udp = struct.pack("!4H", 0xC123, 4791, udp_size, 0)
@@ -52,17 +54,19 @@ def main():
         assert gathered == expected, (hex(opcode), gathered.hex(), expected.hex())
         jumbo = subprocess.check_output([CLI, str(index), "split-jumbo"])
         assert jumbo == fixture(opcode, payload=jumbo_payload), hex(opcode)
-        header = (opcode, 0x123456, 0xABCDEF, int(opcode != 0x11))
-        reth = (0xFEDCBA9876543210, 0x10A0B0C0, 5) if opcode in (0x0A, 0x06) else (0, 0, 0)
-        aeth = (0x60, 0xC0FFEE, 0) if opcode == 0x11 else (0, 0, len(PAYLOAD))
+        header = (opcode, 0x123456, 0xABCDEF, int(opcode < 0x0D))
+        reth = (0xFEDCBA9876543210, 0x10A0B0C0, 5) if opcode in WITH_RETH else (0, 0, 0)
+        aeth = (0x60 if opcode == 0x11 else 0x1F, 0xC0FFEE) if opcode in WITH_AETH else (0, 0)
+        payload_len = 0 if opcode in HEADER_ONLY else len(PAYLOAD)
         for frame in (expected, fixture(opcode, tos=0x2B, ttl=31), expected + bytes(8)):
             result = decode(frame)
-            assert result.returncode == 0 and tuple(map(int, result.stdout.split())) == header + reth + aeth
-        if opcode != 0x11:
-            jumbo_result = decode(jumbo)
-            assert jumbo_result.returncode == 0
-            jumbo_reth = reth[:2] + (len(jumbo_payload) if reth[2] else 0,)
-            assert tuple(map(int, jumbo_result.stdout.split())) == header + jumbo_reth + (0, 0, len(jumbo_payload))
+            assert result.returncode == 0 and tuple(map(int, result.stdout.split())) == header + reth + aeth + (payload_len,)
+        jumbo_result = decode(jumbo)
+        jumbo_reth = reth[:2] + (len(jumbo_payload) if reth[2] else 0,)
+        jumbo_len = len(jumbo_payload) if payload_len else 0
+        assert jumbo_result.returncode == 0
+        assert tuple(map(int, jumbo_result.stdout.split())) == header + jumbo_reth + aeth + (jumbo_len,)
+        if jumbo_len:
             damaged_payload = bytearray(jumbo)
             damaged_payload[-5] ^= 1
             assert decode(damaged_payload).returncode == 1, hex(opcode)
