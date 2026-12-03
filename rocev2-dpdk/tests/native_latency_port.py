@@ -18,6 +18,7 @@ ENDPOINTS = {
 }
 IP = "/usr/sbin/ip"
 DEVLINK = "/usr/sbin/devlink"
+NMCLI = "/usr/bin/nmcli"
 
 
 def run(*args):
@@ -33,6 +34,13 @@ def set_mode(pci, value):
     run(DEVLINK, "dev", "param", "set", "pci/" + pci, "name", "enable_roce",
         "value", value, "cmode", "driverinit")
     run(DEVLINK, "dev", "reload", "pci/" + pci, "action", "driver_reinit")
+
+
+def managed_mode(device):
+    ownership = run(NMCLI, "-g", "GENERAL.NM-MANAGED", "device", "show", device)
+    if ownership not in ("yes", "no"):
+        raise RuntimeError(f"{device}: unexpected NetworkManager ownership {ownership!r}")
+    return ownership
 
 
 def snapshot():
@@ -210,8 +218,10 @@ def bandwidth_ports(token, stop, plan):
                     "ocs-mrc*.service", "ocs-roce*.service") or run("rdma", "resource", "show", "ctx")):
             raise RuntimeError("expected idle 100G data ports with the temporary addresses free")
         original = {pci: mode(pci) for pci in pcis.values()}
+        original_nm = {dev: managed_mode(dev) for dev in pcis}
         state.mkdir(mode=0o755)
-        (state / "before.json").write_text(json.dumps(dict(roce=original, links=before), indent=2) + "\n")
+        (state / "before.json").write_text(
+            json.dumps(dict(roce=original, links=before, networkmanager=original_nm), indent=2) + "\n")
 
         def interrupted(*_):
             raise InterruptedError("native READ bandwidth setup interrupted")
@@ -222,6 +232,12 @@ def bandwidth_ports(token, stop, plan):
                 if initial != "true":
                     set_mode(pci, "true")
             for dev, cidrs in temporary.items():
+                # Driver reload can restart DHCP, which removes benchmark aliases
+                # after the first trial. Match the WRITE runner's port hold.
+                if managed_mode(dev) == "yes":
+                    run(NMCLI, "device", "set", dev, "managed", "no")
+                if managed_mode(dev) != "no":
+                    raise RuntimeError(f"{dev}: could not suspend NetworkManager for the benchmark")
                 run(IP, "link", "set", "dev", dev, "mtu", str(mtu), "up")
                 for cidr in cidrs:
                     run(IP, "-4", "addr", "replace", cidr, "dev", dev)
@@ -238,11 +254,16 @@ def bandwidth_ports(token, stop, plan):
             for _ in range(12):
                 time.sleep(2)
                 try:
+                    for dev, initial in original_nm.items():
+                        if managed_mode(dev) != initial:
+                            run(NMCLI, "device", "set", dev, "managed", initial)
                     repair_ports(before, temporary)
                     after = snapshot()
                     modes = {pci: mode(pci) for pci in original}
-                    (state / "after.json").write_text(json.dumps(dict(roce=modes, links=after), indent=2) + "\n")
-                    if modes == original and before == after:
+                    current_nm = {dev: managed_mode(dev) for dev in pcis}
+                    (state / "after.json").write_text(
+                        json.dumps(dict(roce=modes, links=after, networkmanager=current_nm), indent=2) + "\n")
+                    if modes == original and before == after and original_nm == current_nm:
                         (state / "restored").touch()
                         break
                 except (OSError, subprocess.SubprocessError) as error:

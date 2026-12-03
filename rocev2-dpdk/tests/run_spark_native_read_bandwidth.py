@@ -67,6 +67,9 @@ def preflight(commands, rails):
         bw.require_idle(commands, host)
         commands.run(host, "strace", "--version")
         host_ips = commands.run(host, "ip", "-o", "-4", "address", "show")
+        for interface in sorted({port.interface for port in local}):
+            managed = commands.run(host, "nmcli", "-g", "GENERAL.NM-MANAGED", "device", "show", interface)
+            bw.require(managed.strip() in ("yes", "no"), f"{host} {interface}: unknown NetworkManager ownership")
         for port in sorted(local, key=lambda p: p.address):
             link = bw.verify_link(commands, (host, port.pci, port.interface, port.address), require_data_ip=False)
             bw.require((link["ethernet_mtu"], link["link_mbps"]) == (1500, 100000),
