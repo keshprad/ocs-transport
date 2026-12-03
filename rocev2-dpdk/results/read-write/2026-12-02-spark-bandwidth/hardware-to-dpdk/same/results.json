@@ -1,0 +1,179 @@
+{
+  "operation": "read",
+  "transport": "hardware-to-dpdk",
+  "case": "same",
+  "ethernet_mtu": 4200,
+  "trials": [
+    {
+      "sample": 1,
+      "payload_gbps": 97.59450433153155,
+      "sample_overlap_us": 2803128,
+      "verified_payload_bytes": 34359738368,
+      "aggregate_payload_gbps_bounds": [
+        97.55270338470139,
+        97.63630527836172
+      ],
+      "gate": {
+        "spark-03": {
+          "controller_sent_ns": 353868338707256,
+          "sender_gate_ns": 353857375945267,
+          "controller_received_ns": 353868341119967
+        }
+      },
+      "ports": [
+        {
+          "control_port": 30240,
+          "dpdk_port_stats": {
+            "rx_packets": 4194310,
+            "tx_packets": 16384,
+            "missed": 0,
+            "rx_errors": 0,
+            "tx_errors": 0,
+            "rx_nombuf": 0
+          },
+          "dpdk_read_retries": 0,
+          "requester": {
+            "host": "spark-03",
+            "start_ns": 353857376032426,
+            "elapsed_ns": 2815324752,
+            "payload_gbps": 48.818
+          },
+          "responder": "spark-04"
+        },
+        {
+          "control_port": 30241,
+          "dpdk_port_stats": {
+            "rx_packets": 4194310,
+            "tx_packets": 16384,
+            "missed": 0,
+            "rx_errors": 0,
+            "tx_errors": 0,
+            "rx_nombuf": 0
+          },
+          "dpdk_read_retries": 0,
+          "requester": {
+            "host": "spark-03",
+            "start_ns": 353857376032426,
+            "elapsed_ns": 2805541632,
+            "payload_gbps": 48.988
+          },
+          "responder": "spark-04"
+        }
+      ]
+    },
+    {
+      "sample": 2,
+      "payload_gbps": 97.73212548339328,
+      "sample_overlap_us": 2802781,
+      "verified_payload_bytes": 34359738368,
+      "aggregate_payload_gbps_bounds": [
+        97.68321459882779,
+        97.78103636795878
+      ],
+      "gate": {
+        "spark-03": {
+          "controller_sent_ns": 353893240551019,
+          "sender_gate_ns": 353882277532013,
+          "controller_received_ns": 353893243358116
+        }
+      },
+      "ports": [
+        {
+          "control_port": 30240,
+          "dpdk_port_stats": {
+            "rx_packets": 4194308,
+            "tx_packets": 16384,
+            "missed": 0,
+            "rx_errors": 0,
+            "tx_errors": 0,
+            "rx_nombuf": 0
+          },
+          "dpdk_read_retries": 0,
+          "requester": {
+            "host": "spark-03",
+            "start_ns": 353882277628964,
+            "elapsed_ns": 2811157635,
+            "payload_gbps": 48.891
+          },
+          "responder": "spark-04"
+        },
+        {
+          "control_port": 30241,
+          "dpdk_port_stats": {
+            "rx_packets": 4194308,
+            "tx_packets": 16384,
+            "missed": 0,
+            "rx_errors": 0,
+            "tx_errors": 0,
+            "rx_nombuf": 0
+          },
+          "dpdk_read_retries": 0,
+          "requester": {
+            "host": "spark-03",
+            "start_ns": 353882277620916,
+            "elapsed_ns": 2805596671,
+            "payload_gbps": 48.987
+          },
+          "responder": "spark-04"
+        }
+      ]
+    },
+    {
+      "sample": 3,
+      "payload_gbps": 97.81458869867396,
+      "sample_overlap_us": 2801453,
+      "verified_payload_bytes": 34359738368,
+      "aggregate_payload_gbps_bounds": [
+        97.7729008388457,
+        97.85627655850222
+      ],
+      "gate": {
+        "spark-03": {
+          "controller_sent_ns": 353918131698048,
+          "sender_gate_ns": 353907168912881,
+          "controller_received_ns": 353918134088840
+        }
+      },
+      "ports": [
+        {
+          "control_port": 30240,
+          "dpdk_port_stats": {
+            "rx_packets": 4194304,
+            "tx_packets": 16384,
+            "missed": 0,
+            "rx_errors": 0,
+            "tx_errors": 0,
+            "rx_nombuf": 0
+          },
+          "dpdk_read_retries": 0,
+          "requester": {
+            "host": "spark-03",
+            "start_ns": 353907168993479,
+            "elapsed_ns": 2808996179,
+            "payload_gbps": 48.928
+          },
+          "responder": "spark-04"
+        },
+        {
+          "control_port": 30241,
+          "dpdk_port_stats": {
+            "rx_packets": 4194304,
+            "tx_packets": 16384,
+            "missed": 0,
+            "rx_errors": 0,
+            "tx_errors": 0,
+            "rx_nombuf": 0
+          },
+          "dpdk_read_retries": 0,
+          "requester": {
+            "host": "spark-03",
+            "start_ns": 353907168988903,
+            "elapsed_ns": 2803848849,
+            "payload_gbps": 49.018
+          },
+          "responder": "spark-04"
+        }
+      ]
+    }
+  ]
+}

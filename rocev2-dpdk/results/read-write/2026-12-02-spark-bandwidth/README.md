@@ -88,10 +88,21 @@ sweep on all four hosts.
 | Two cables | 1500 | 185.21 (185.19–185.24) | [Results](hardware-1500/split/results.json) · [Logs](hardware-1500/split-and-ring-endpoints.tar.gz) |
 | Four-Spark ring | 1500 | 605.96 (605.78–606.07) | [Results](hardware-1500/ring/results.json) · [Logs](hardware-1500/split-and-ring-endpoints.tar.gz) |
 | One cable | 4200 | 98.09 (98.08–98.10) | [Results](hardware-4200/same/results.json) · [Logs](hardware-4200/same-endpoints.tar.gz) |
+| Two cables | 4200 | 196.15 (196.09–196.17) | [Results](hardware-4200/split/results.json) · [Logs](hardware-4200/split-and-ring-endpoints.tar.gz) |
+| Four-Spark ring | 4200 | 784.35 (784.33–784.36) | [Results](hardware-4200/ring/results.json) · [Logs](hardware-4200/split-and-ring-endpoints.tar.gz) |
 
-The original bandwidth charts cover the measured DPDK profiles. The
-full slide chart also requires the remaining native controls and the two
-mixed hardware/DPDK series.
+### Mixed DPDK and hardware RoCEv2
+
+Each trial verified 32 GiB at Ethernet MTU 4200 and RoCE PMTU 4096. The
+arrows indicate payload direction from Spark-04. The peer issues the READ
+requests, with one outstanding READ per QP across 16 QPs per path.
+
+| Payload direction | One-cable median (range), Gb/s | Two-cable median (range), Gb/s |
+| --- | ---: | ---: |
+| `roce_dpdk0` → hardware | 97.985 (97.969–97.999) | 195.788 (195.786–195.804) |
+| Hardware → `roce_dpdk0` | 97.732 (97.595–97.815) | 188.532 (188.214–191.527) |
+
+[Mixed endpoint logs, timing records, and port snapshots](mixed-endpoints.tar.gz)
 
 ## Regenerate the bandwidth charts
 
@@ -99,5 +110,10 @@ Run from the repository root with Python and Matplotlib installed.
 
 ```sh
 python3 rocev2-dpdk/results/figures/plot_spark_read_bandwidth.py \
-  rocev2-dpdk/results/read-write/2026-12-02-spark-bandwidth /tmp/spark-read-charts
+  rocev2-dpdk/results/read-write/2026-12-02-spark-bandwidth /tmp/spark-read-charts \
+  --full-slide
 ```
+
+[Slide one-way PDF](slide-130/spark-one-way-read-goodput.pdf) ·
+[Slide full-duplex PDF](slide-130/spark-full-duplex-read-goodput.pdf) ·
+[64-byte READ latency chart](../2026-12-02-spark-latency/spark-read-latency-slide.pdf)

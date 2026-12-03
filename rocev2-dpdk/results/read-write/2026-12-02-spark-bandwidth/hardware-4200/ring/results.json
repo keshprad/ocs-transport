@@ -1,0 +1,604 @@
+{
+  "operation": "read",
+  "transport": "hardware",
+  "case": "ring",
+  "ethernet_mtu": 4200,
+  "sample_seconds": 10,
+  "margin_seconds": 8,
+  "trials": [
+    {
+      "sample_overlap_us": 9955128,
+      "payload_gbps": 784.33,
+      "rails": {
+        "0": {
+          "requester": {
+            "aggregate": {
+              "size_bytes": 1048576,
+              "iterations": 116902,
+              "peak_gbps": 0.0,
+              "average_gbps": 196.11,
+              "message_rate_mpps": 0.023379
+            },
+            "local": {
+              "size_bytes": 1048576,
+              "iterations": 116902,
+              "peak_gbps": 0.0,
+              "average_gbps": 98.06,
+              "message_rate_mpps": 0.01169
+            },
+            "remote": {
+              "size_bytes": 1048576,
+              "iterations": 116898,
+              "peak_gbps": 0.0,
+              "average_gbps": 98.05,
+              "message_rate_mpps": 0.011689
+            }
+          },
+          "responder": {
+            "aggregate": {
+              "size_bytes": 1048576,
+              "iterations": 116898,
+              "peak_gbps": 0.0,
+              "average_gbps": 196.11,
+              "message_rate_mpps": 0.023379
+            },
+            "local": {
+              "size_bytes": 1048576,
+              "iterations": 116898,
+              "peak_gbps": 0.0,
+              "average_gbps": 98.05,
+              "message_rate_mpps": 0.011689
+            },
+            "remote": {
+              "size_bytes": 1048576,
+              "iterations": 116902,
+              "peak_gbps": 0.0,
+              "average_gbps": 98.06,
+              "message_rate_mpps": 0.01169
+            }
+          }
+        },
+        "1": {
+          "requester": {
+            "aggregate": {
+              "size_bytes": 1048576,
+              "iterations": 116866,
+              "peak_gbps": 0.0,
+              "average_gbps": 196.06,
+              "message_rate_mpps": 0.023373
+            },
+            "local": {
+              "size_bytes": 1048576,
+              "iterations": 116866,
+              "peak_gbps": 0.0,
+              "average_gbps": 98.03,
+              "message_rate_mpps": 0.011686
+            },
+            "remote": {
+              "size_bytes": 1048576,
+              "iterations": 116867,
+              "peak_gbps": 0.0,
+              "average_gbps": 98.03,
+              "message_rate_mpps": 0.011686
+            }
+          },
+          "responder": {
+            "aggregate": {
+              "size_bytes": 1048576,
+              "iterations": 116867,
+              "peak_gbps": 0.0,
+              "average_gbps": 196.06,
+              "message_rate_mpps": 0.023373
+            },
+            "local": {
+              "size_bytes": 1048576,
+              "iterations": 116867,
+              "peak_gbps": 0.0,
+              "average_gbps": 98.03,
+              "message_rate_mpps": 0.011686
+            },
+            "remote": {
+              "size_bytes": 1048576,
+              "iterations": 116866,
+              "peak_gbps": 0.0,
+              "average_gbps": 98.03,
+              "message_rate_mpps": 0.011686
+            }
+          }
+        },
+        "2": {
+          "requester": {
+            "aggregate": {
+              "size_bytes": 1048576,
+              "iterations": 116864,
+              "peak_gbps": 0.0,
+              "average_gbps": 196.06,
+              "message_rate_mpps": 0.023373
+            },
+            "local": {
+              "size_bytes": 1048576,
+              "iterations": 116864,
+              "peak_gbps": 0.0,
+              "average_gbps": 98.03,
+              "message_rate_mpps": 0.011686
+            },
+            "remote": {
+              "size_bytes": 1048576,
+              "iterations": 116874,
+              "peak_gbps": 0.0,
+              "average_gbps": 98.04,
+              "message_rate_mpps": 0.011687
+            }
+          },
+          "responder": {
+            "aggregate": {
+              "size_bytes": 1048576,
+              "iterations": 116874,
+              "peak_gbps": 0.0,
+              "average_gbps": 196.06,
+              "message_rate_mpps": 0.023373
+            },
+            "local": {
+              "size_bytes": 1048576,
+              "iterations": 116874,
+              "peak_gbps": 0.0,
+              "average_gbps": 98.04,
+              "message_rate_mpps": 0.011687
+            },
+            "remote": {
+              "size_bytes": 1048576,
+              "iterations": 116864,
+              "peak_gbps": 0.0,
+              "average_gbps": 98.03,
+              "message_rate_mpps": 0.011686
+            }
+          }
+        },
+        "3": {
+          "requester": {
+            "aggregate": {
+              "size_bytes": 1048576,
+              "iterations": 116910,
+              "peak_gbps": 0.0,
+              "average_gbps": 196.1,
+              "message_rate_mpps": 0.023377
+            },
+            "local": {
+              "size_bytes": 1048576,
+              "iterations": 116910,
+              "peak_gbps": 0.0,
+              "average_gbps": 98.07,
+              "message_rate_mpps": 0.01169
+            },
+            "remote": {
+              "size_bytes": 1048576,
+              "iterations": 116872,
+              "peak_gbps": 0.0,
+              "average_gbps": 98.03,
+              "message_rate_mpps": 0.011687
+            }
+          },
+          "responder": {
+            "aggregate": {
+              "size_bytes": 1048576,
+              "iterations": 116872,
+              "peak_gbps": 0.0,
+              "average_gbps": 196.1,
+              "message_rate_mpps": 0.023377
+            },
+            "local": {
+              "size_bytes": 1048576,
+              "iterations": 116872,
+              "peak_gbps": 0.0,
+              "average_gbps": 98.03,
+              "message_rate_mpps": 0.011687
+            },
+            "remote": {
+              "size_bytes": 1048576,
+              "iterations": 116910,
+              "peak_gbps": 0.0,
+              "average_gbps": 98.07,
+              "message_rate_mpps": 0.01169
+            }
+          }
+        }
+      }
+    },
+    {
+      "sample_overlap_us": 9974167,
+      "payload_gbps": 784.35,
+      "rails": {
+        "0": {
+          "requester": {
+            "aggregate": {
+              "size_bytes": 1048576,
+              "iterations": 116862,
+              "peak_gbps": 0.0,
+              "average_gbps": 196.06,
+              "message_rate_mpps": 0.023372
+            },
+            "local": {
+              "size_bytes": 1048576,
+              "iterations": 116862,
+              "peak_gbps": 0.0,
+              "average_gbps": 98.03,
+              "message_rate_mpps": 0.011686
+            },
+            "remote": {
+              "size_bytes": 1048576,
+              "iterations": 116864,
+              "peak_gbps": 0.0,
+              "average_gbps": 98.03,
+              "message_rate_mpps": 0.011686
+            }
+          },
+          "responder": {
+            "aggregate": {
+              "size_bytes": 1048576,
+              "iterations": 116864,
+              "peak_gbps": 0.0,
+              "average_gbps": 196.06,
+              "message_rate_mpps": 0.023372
+            },
+            "local": {
+              "size_bytes": 1048576,
+              "iterations": 116864,
+              "peak_gbps": 0.0,
+              "average_gbps": 98.03,
+              "message_rate_mpps": 0.011686
+            },
+            "remote": {
+              "size_bytes": 1048576,
+              "iterations": 116862,
+              "peak_gbps": 0.0,
+              "average_gbps": 98.03,
+              "message_rate_mpps": 0.011686
+            }
+          }
+        },
+        "1": {
+          "requester": {
+            "aggregate": {
+              "size_bytes": 1048576,
+              "iterations": 116872,
+              "peak_gbps": 0.0,
+              "average_gbps": 196.06,
+              "message_rate_mpps": 0.023372
+            },
+            "local": {
+              "size_bytes": 1048576,
+              "iterations": 116872,
+              "peak_gbps": 0.0,
+              "average_gbps": 98.03,
+              "message_rate_mpps": 0.011687
+            },
+            "remote": {
+              "size_bytes": 1048576,
+              "iterations": 116971,
+              "peak_gbps": 0.0,
+              "average_gbps": 98.02,
+              "message_rate_mpps": 0.011685
+            }
+          },
+          "responder": {
+            "aggregate": {
+              "size_bytes": 1048576,
+              "iterations": 116971,
+              "peak_gbps": 0.0,
+              "average_gbps": 196.06,
+              "message_rate_mpps": 0.023372
+            },
+            "local": {
+              "size_bytes": 1048576,
+              "iterations": 116971,
+              "peak_gbps": 0.0,
+              "average_gbps": 98.02,
+              "message_rate_mpps": 0.011685
+            },
+            "remote": {
+              "size_bytes": 1048576,
+              "iterations": 116872,
+              "peak_gbps": 0.0,
+              "average_gbps": 98.03,
+              "message_rate_mpps": 0.011687
+            }
+          }
+        },
+        "2": {
+          "requester": {
+            "aggregate": {
+              "size_bytes": 1048576,
+              "iterations": 116982,
+              "peak_gbps": 0.0,
+              "average_gbps": 196.17,
+              "message_rate_mpps": 0.023385
+            },
+            "local": {
+              "size_bytes": 1048576,
+              "iterations": 116982,
+              "peak_gbps": 0.0,
+              "average_gbps": 98.12,
+              "message_rate_mpps": 0.011697
+            },
+            "remote": {
+              "size_bytes": 1048576,
+              "iterations": 116881,
+              "peak_gbps": 0.0,
+              "average_gbps": 98.04,
+              "message_rate_mpps": 0.011688
+            }
+          },
+          "responder": {
+            "aggregate": {
+              "size_bytes": 1048576,
+              "iterations": 116881,
+              "peak_gbps": 0.0,
+              "average_gbps": 196.17,
+              "message_rate_mpps": 0.023385
+            },
+            "local": {
+              "size_bytes": 1048576,
+              "iterations": 116881,
+              "peak_gbps": 0.0,
+              "average_gbps": 98.04,
+              "message_rate_mpps": 0.011688
+            },
+            "remote": {
+              "size_bytes": 1048576,
+              "iterations": 116982,
+              "peak_gbps": 0.0,
+              "average_gbps": 98.12,
+              "message_rate_mpps": 0.011697
+            }
+          }
+        },
+        "3": {
+          "requester": {
+            "aggregate": {
+              "size_bytes": 1048576,
+              "iterations": 116866,
+              "peak_gbps": 0.0,
+              "average_gbps": 196.06,
+              "message_rate_mpps": 0.023372
+            },
+            "local": {
+              "size_bytes": 1048576,
+              "iterations": 116866,
+              "peak_gbps": 0.0,
+              "average_gbps": 98.03,
+              "message_rate_mpps": 0.011686
+            },
+            "remote": {
+              "size_bytes": 1048576,
+              "iterations": 116871,
+              "peak_gbps": 0.0,
+              "average_gbps": 98.03,
+              "message_rate_mpps": 0.011686
+            }
+          },
+          "responder": {
+            "aggregate": {
+              "size_bytes": 1048576,
+              "iterations": 116871,
+              "peak_gbps": 0.0,
+              "average_gbps": 196.06,
+              "message_rate_mpps": 0.023372
+            },
+            "local": {
+              "size_bytes": 1048576,
+              "iterations": 116871,
+              "peak_gbps": 0.0,
+              "average_gbps": 98.03,
+              "message_rate_mpps": 0.011686
+            },
+            "remote": {
+              "size_bytes": 1048576,
+              "iterations": 116866,
+              "peak_gbps": 0.0,
+              "average_gbps": 98.03,
+              "message_rate_mpps": 0.011686
+            }
+          }
+        }
+      }
+    },
+    {
+      "sample_overlap_us": 9957294,
+      "payload_gbps": 784.36,
+      "rails": {
+        "0": {
+          "requester": {
+            "aggregate": {
+              "size_bytes": 1048576,
+              "iterations": 116867,
+              "peak_gbps": 0.0,
+              "average_gbps": 196.07,
+              "message_rate_mpps": 0.023373
+            },
+            "local": {
+              "size_bytes": 1048576,
+              "iterations": 116867,
+              "peak_gbps": 0.0,
+              "average_gbps": 98.03,
+              "message_rate_mpps": 0.011687
+            },
+            "remote": {
+              "size_bytes": 1048576,
+              "iterations": 116870,
+              "peak_gbps": 0.0,
+              "average_gbps": 98.03,
+              "message_rate_mpps": 0.011686
+            }
+          },
+          "responder": {
+            "aggregate": {
+              "size_bytes": 1048576,
+              "iterations": 116870,
+              "peak_gbps": 0.0,
+              "average_gbps": 196.07,
+              "message_rate_mpps": 0.023373
+            },
+            "local": {
+              "size_bytes": 1048576,
+              "iterations": 116870,
+              "peak_gbps": 0.0,
+              "average_gbps": 98.03,
+              "message_rate_mpps": 0.011686
+            },
+            "remote": {
+              "size_bytes": 1048576,
+              "iterations": 116867,
+              "peak_gbps": 0.0,
+              "average_gbps": 98.03,
+              "message_rate_mpps": 0.011687
+            }
+          }
+        },
+        "1": {
+          "requester": {
+            "aggregate": {
+              "size_bytes": 1048576,
+              "iterations": 116906,
+              "peak_gbps": 0.0,
+              "average_gbps": 196.1,
+              "message_rate_mpps": 0.023377
+            },
+            "local": {
+              "size_bytes": 1048576,
+              "iterations": 116906,
+              "peak_gbps": 0.0,
+              "average_gbps": 98.06,
+              "message_rate_mpps": 0.01169
+            },
+            "remote": {
+              "size_bytes": 1048576,
+              "iterations": 116878,
+              "peak_gbps": 0.0,
+              "average_gbps": 98.04,
+              "message_rate_mpps": 0.011687
+            }
+          },
+          "responder": {
+            "aggregate": {
+              "size_bytes": 1048576,
+              "iterations": 116878,
+              "peak_gbps": 0.0,
+              "average_gbps": 196.1,
+              "message_rate_mpps": 0.023377
+            },
+            "local": {
+              "size_bytes": 1048576,
+              "iterations": 116878,
+              "peak_gbps": 0.0,
+              "average_gbps": 98.04,
+              "message_rate_mpps": 0.011687
+            },
+            "remote": {
+              "size_bytes": 1048576,
+              "iterations": 116906,
+              "peak_gbps": 0.0,
+              "average_gbps": 98.06,
+              "message_rate_mpps": 0.01169
+            }
+          }
+        },
+        "2": {
+          "requester": {
+            "aggregate": {
+              "size_bytes": 1048576,
+              "iterations": 116885,
+              "peak_gbps": 0.0,
+              "average_gbps": 196.08,
+              "message_rate_mpps": 0.023375
+            },
+            "local": {
+              "size_bytes": 1048576,
+              "iterations": 116885,
+              "peak_gbps": 0.0,
+              "average_gbps": 98.05,
+              "message_rate_mpps": 0.011688
+            },
+            "remote": {
+              "size_bytes": 1048576,
+              "iterations": 116875,
+              "peak_gbps": 0.0,
+              "average_gbps": 98.04,
+              "message_rate_mpps": 0.011687
+            }
+          },
+          "responder": {
+            "aggregate": {
+              "size_bytes": 1048576,
+              "iterations": 116875,
+              "peak_gbps": 0.0,
+              "average_gbps": 196.08,
+              "message_rate_mpps": 0.023375
+            },
+            "local": {
+              "size_bytes": 1048576,
+              "iterations": 116875,
+              "peak_gbps": 0.0,
+              "average_gbps": 98.04,
+              "message_rate_mpps": 0.011687
+            },
+            "remote": {
+              "size_bytes": 1048576,
+              "iterations": 116885,
+              "peak_gbps": 0.0,
+              "average_gbps": 98.05,
+              "message_rate_mpps": 0.011688
+            }
+          }
+        },
+        "3": {
+          "requester": {
+            "aggregate": {
+              "size_bytes": 1048576,
+              "iterations": 116885,
+              "peak_gbps": 0.0,
+              "average_gbps": 196.11,
+              "message_rate_mpps": 0.023378
+            },
+            "local": {
+              "size_bytes": 1048576,
+              "iterations": 116885,
+              "peak_gbps": 0.0,
+              "average_gbps": 98.05,
+              "message_rate_mpps": 0.011688
+            },
+            "remote": {
+              "size_bytes": 1048576,
+              "iterations": 116904,
+              "peak_gbps": 0.0,
+              "average_gbps": 98.06,
+              "message_rate_mpps": 0.01169
+            }
+          },
+          "responder": {
+            "aggregate": {
+              "size_bytes": 1048576,
+              "iterations": 116904,
+              "peak_gbps": 0.0,
+              "average_gbps": 196.11,
+              "message_rate_mpps": 0.023378
+            },
+            "local": {
+              "size_bytes": 1048576,
+              "iterations": 116904,
+              "peak_gbps": 0.0,
+              "average_gbps": 98.06,
+              "message_rate_mpps": 0.01169
+            },
+            "remote": {
+              "size_bytes": 1048576,
+              "iterations": 116885,
+              "peak_gbps": 0.0,
+              "average_gbps": 98.05,
+              "message_rate_mpps": 0.011688
+            }
+          }
+        }
+      }
+    }
+  ]
+}
