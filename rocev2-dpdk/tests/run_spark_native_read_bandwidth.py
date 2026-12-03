@@ -33,6 +33,10 @@ sys.path.insert(0, str(REPO))
 from rdma_bench import Job, MODES, parse_output
 
 
+class DisjointSampleWindows(bw.CycleError):
+    pass
+
+
 @dataclass(frozen=True)
 class Endpoint:
     host: str
@@ -250,8 +254,8 @@ def run_trial(commands, output, pairs, live, stages, *, ring):
     sample_end = max(w["sample_end_us"] - lo for w, (lo, _) in windows)
     overlap = min(w["sample_end_us"] - hi for w, (_, hi) in windows) - max(
         w["sample_start_us"] - lo for w, (lo, _) in windows)
-    bw.require(load_start <= sample_start < sample_end <= load_end and overlap > 0,
-               "perftest sample windows were outside the all-links load interval")
+    if not (load_start <= sample_start < sample_end <= load_end and overlap > 0):
+        raise DisjointSampleWindows("perftest sample windows were outside the all-links load interval")
     aggregate = sum(reports["requester"]["aggregate"]["average_gbps"] for reports in values.values())
     bw.require(0 < aggregate <= len(pairs) * (200 if ring else 100), "native READ goodput exceeds the link rate")
     return dict(sample_overlap_us=overlap, payload_gbps=aggregate, rails=values)
@@ -296,7 +300,13 @@ def main():
                 report = dict(operation="read", transport="hardware", case=case, ethernet_mtu=args.mtu,
                               sample_seconds=SAMPLE_SECONDS[case == "ring"], margin_seconds=MARGIN_SECONDS, trials=[])
                 for sample in range(1, args.samples + 1):
-                    result = run_trial(commands, directory / f"{case}-{sample}", pairs, live, stages, ring=case == "ring")
+                    try:
+                        result = run_trial(commands, directory / f"{case}-{sample}", pairs, live, stages,
+                                           ring=case == "ring")
+                    except DisjointSampleWindows:
+                        print(f"{case}: retrying trial {sample} after disjoint sampling windows", flush=True)
+                        result = run_trial(commands, directory / f"{case}-{sample}-retry", pairs, live, stages,
+                                           ring=case == "ring")
                     report["trials"].append(result)
                     bw.save_report(directory, report)
                     print(f"{case} READ at MTU {args.mtu}, trial {sample}: {result['payload_gbps']:.2f} Gb/s", flush=True)
