@@ -26,6 +26,8 @@ PERFTEST = REPO / ".perftest/bin/ib_read_bw"
 HELPER = Path(__file__).with_name("native_latency_port.py")
 CASES = ("same", "split", "ring")
 SIZE = 1 << 20
+MARGIN_SECONDS = 8
+SAMPLE_SECONDS = {False: 4, True: 10}
 
 sys.path.insert(0, str(REPO))
 from rdma_bench import Job, MODES, parse_output
@@ -147,11 +149,11 @@ def read_ready_port(commands, host, port, mtu):
 def perftest_args(end, peer, port, live, binary, *, ring):
     info = live[end]
     pmtu = {1500: 1024, 4200: 4096}[info["mtu"]]
-    duration, margin = (20, 5) if ring else (8, 2)
+    duration = SAMPLE_SECONDS[ring] + 2 * MARGIN_SECONDS
     cpu = "5" if end.port.pci.startswith("0000:") else "16"
     argv = ["taskset", "-c", cpu, str(binary), "-d", info["device"], "-i", "1", "-x", str(info["gid_index"]),
             "-c", "RC", "-m", str(pmtu), "-p", str(port), "-s", str(SIZE), "-q", "1" if ring else "16",
-            "-t", "128", "-D", str(duration), "-f", str(margin), "-F", "-N", "--report_gbits",
+            "-t", "128", "-D", str(duration), "-f", str(MARGIN_SECONDS), "-F", "-N", "--report_gbits",
             "--perform_warm_up", f"--bind_source_ip={end.port.address}"]
     if ring:
         argv += ["-b", "--report-both"]
@@ -194,7 +196,7 @@ def run_trial(commands, output, pairs, live, stages, *, ring):
             log = output / f"{name}.log"
             trace = stage / f"{output.name}-{name}.strace"
             argv = perftest_args(end, peer, 29840 + index, live, stage / PERFTEST.name, ring=ring)
-            command = shlex.join(("timeout", "-k", "2s", "38s", "strace", "-ttt", "-e", "trace=setitimer",
+            command = shlex.join(("timeout", "-k", "2s", "49s", "strace", "-ttt", "-e", "trace=setitimer",
                                   "-e", "signal=SIGALRM", "-o", str(trace), *argv))
             child = stack.enter_context(subprocess.Popen([*SSH, "-T", end.host, command],
                                         stdout=stack.enter_context(log.open("w")), stderr=subprocess.STDOUT,
@@ -216,7 +218,7 @@ def run_trial(commands, output, pairs, live, stages, *, ring):
                 raise RuntimeError(f"{responder.host}: native READ listener did not bind")
         for index, (requester, responder) in enumerate(pairs):
             launch(requester, responder, index, "requester")
-        failures = [name for name, (child, *_) in jobs.items() if child.wait(timeout=41)]
+        failures = [name for name, (child, *_) in jobs.items() if child.wait(timeout=53)]
         bw.require(not failures, f"perftest failed on {', '.join(failures)}. See {output}")
 
     values, windows = {}, []
@@ -228,7 +230,7 @@ def run_trial(commands, output, pairs, live, stages, *, ring):
             _, end, log, trace = jobs[name]
             content = commands.run(end.host, "cat", trace)
             (output / f"{name}.strace").write_text(content)
-            window = native.parse_windows(content, sample_us=10_000_000 if ring else 4_000_000)
+            window = native.parse_windows(content, sample_us=SAMPLE_SECONDS[ring] * 1_000_000)
             windows.append((window, offsets[end.host]))
             reports[side] = parse_rate(log, live[end], ring=ring)
         if ring:
@@ -291,7 +293,8 @@ def main():
                                  "-s", args.mtu - 28, "-c", 1, "-W", 3, responder.port.address)
                 directory = args.output / case
                 directory.mkdir()
-                report = dict(operation="read", transport="hardware", case=case, ethernet_mtu=args.mtu, trials=[])
+                report = dict(operation="read", transport="hardware", case=case, ethernet_mtu=args.mtu,
+                              sample_seconds=SAMPLE_SECONDS[case == "ring"], margin_seconds=MARGIN_SECONDS, trials=[])
                 for sample in range(1, args.samples + 1):
                     result = run_trial(commands, directory / f"{case}-{sample}", pairs, live, stages, ring=case == "ring")
                     report["trials"].append(result)
