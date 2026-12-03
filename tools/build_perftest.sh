@@ -8,6 +8,7 @@ release=26.07.8
 asset=perftest-26.07.8-0.157.ga31f9ea.tar.gz
 archive_sha=36cc9b0235612017d2baa5f74ed114c963b602ba8c4424d79f98ffc18948b222
 version=6.30
+perftest_tools=(ib_write_bw ib_write_lat ib_read_bw)
 
 for tool in curl sha256sum tar make cc install; do
     if ! command -v "$tool" >/dev/null; then
@@ -53,10 +54,10 @@ run_logged() {
 : > "$build_log"
 # This baseline uses host memory; retain the default ibv_wr_* posting API.
 run_logged env CUDA_H_PATH= MUSA_H_PATH= ./configure --prefix="$prefix" --disable-cudart
-run_logged make -j "${PERFTEST_BUILD_JOBS:-2}" ib_write_bw ib_write_lat
+run_logged make -j "${PERFTEST_BUILD_JOBS:-2}" "${perftest_tools[@]}"
 
 # perftest returns 10 for --version, so verify its output rather than its status.
-for tool in ib_write_bw ib_write_lat; do
+for tool in "${perftest_tools[@]}"; do
     actual=$("./$tool" --version 2>&1 || true)
     if [[ "$actual" != "Version: $version" ]]; then
         echo "Unexpected $tool version: $actual" >&2
@@ -64,7 +65,7 @@ for tool in ib_write_bw ib_write_lat; do
     fi
 done
 install -d "$prefix/bin"
-install -m 755 ib_write_bw ib_write_lat "$prefix/bin/"
+install -m 755 "${perftest_tools[@]}" "$prefix/bin/"
 install -m 644 COPYING "$prefix/COPYING"
 printf 'release=%s\narchive_sha256=%s\nversion=%s\n' "$release" \
     "$archive_sha" "$version" > "$prefix/build-info.txt"

@@ -5,7 +5,9 @@ import csv
 from pathlib import Path
 from statistics import median
 
-from plot_results import COLUMN, FILLED, INK, PAPER_STYLE, draw_trials, plt, read_report, save, style_axes
+from plot_results import (
+    COLUMN, FILLED, HARDWARE_FILL, INK, MEMFD_FILL, PAPER_STYLE, draw_trials, plt, read_report, save, style_axes,
+)
 
 
 def rates(run, case, *, peers):
@@ -23,13 +25,13 @@ def rates(run, case, *, peers):
     return bounds
 
 
-def bar(ax, x, bounds, fill, width, digits, *, label=None):
+def bar(ax, x, bounds, fill, width, digits, *, label=None, label_size=None, trial_step=0.024):
     center = median((low + high) / 2 for low, high in bounds)
     ax.bar(x, center, width=width, linewidth=0.65, label=label, **fill)
-    offsets = [0.024 * (index - (len(bounds) - 1) / 2) for index, _ in enumerate(bounds)]
+    offsets = [trial_step * (index - (len(bounds) - 1) / 2) for index, _ in enumerate(bounds)]
     draw_trials(ax, x, bounds, offsets)
     ax.annotate(f"{center:.{digits}f}", (x, max(high for _, high in bounds)), xytext=(0, 4),
-                textcoords="offset points", ha="center", va="bottom")
+                textcoords="offset points", ha="center", va="bottom", fontsize=label_size)
 
 
 def one_way(run, output):
@@ -65,6 +67,115 @@ def ring(run, output):
          provenance="Verified payload across eight directions over the whole trial, divided by four Sparks.")
 
 
+def control_rates(run, dataset, case, *, transport, mtu, peers=1):
+    path = run / dataset / case / "results.json"
+    report = read_report(path)
+    metadata = ("read", transport, case, mtu)
+    if tuple(report.get(key) for key in ("operation", "transport", "case", "ethernet_mtu")) != metadata:
+        raise ValueError(f"Expected {metadata} results in {path}")
+    trials = report["trials"]
+    if len(trials) != 3:
+        raise ValueError(f"Expected three completed trials in {path}")
+    limit = 100 if case == "same" else 200 if case == "split" else 800
+    result = []
+    for trial in trials:
+        rate = float(trial["payload_gbps"])
+        if not 0 < rate <= limit or trial["sample_overlap_us"] <= 0:
+            raise ValueError(f"Invalid or unsynchronized trial in {path}")
+        if transport != "hardware" and trial["verified_payload_bytes"] != 32 << 30:
+            raise ValueError(f"Incomplete mixed READ payload in {path}")
+        result.append((rate / peers, rate / peers))
+    return result
+
+
+def slide_one_way_data(run):
+    series = (
+        ("roce_dpdk0, MTU 1500, 4 KiB pages", {**FILLED, "hatch": "////"}),
+        ("roce_dpdk0, MTU 4200, 2 MiB pages", FILLED),
+        ("Hardware RoCEv2, MTU 1500 (default)", HARDWARE_FILL),
+        ("Hardware RoCEv2, MTU 4200", {"facecolor": "#818181", "edgecolor": INK}),
+        ("roce_dpdk0 → hardware RoCEv2, MTU 4200", {"facecolor": "#8b5fa8", "edgecolor": INK}),
+        ("Hardware RoCEv2 → roce_dpdk0, MTU 4200", {"facecolor": "#8b5fa8", "edgecolor": INK, "hatch": "..."}),
+    )
+    groups = []
+    for case in ("same", "split"):
+        software = [rates(run, f"{case}-{mtu}", peers=1) for mtu in (1500, 4200)]
+        if any(len(trials) != 3 for trials in software):
+            raise ValueError("Each one-way DPDK series requires three trials")
+        groups.append([
+            *software,
+            *(control_rates(run, f"hardware-{mtu}", case, transport="hardware", mtu=mtu) for mtu in (1500, 4200)),
+            *(control_rates(run, transport, case, transport=transport, mtu=4200)
+              for transport in ("dpdk-to-hardware", "hardware-to-dpdk")),
+        ])
+    return series, groups
+
+
+def slide_ring_data(run):
+    software = (
+        ("default", "roce_dpdk0", FILLED),
+        ("inline", "roce_dpdk0\n+ inline", {"facecolor": "#378c7e", "edgecolor": INK}),
+        ("memfd", "memfd", MEMFD_FILL),
+    )
+    groups = []
+    for profile, label, fill in software:
+        path = run / f"ring-{profile}" / "ring/results.json"
+        report = read_report(path)
+        keys = ("operation", "case", "ring_profile", "ethernet_mtu", "tx_inline")
+        if tuple(report.get(key) for key in keys) != (
+            "read", "ring", profile, 4200, profile == "inline",
+        ) or len(report["trials"]) != 3:
+            raise ValueError(f"Expected three MTU 4200 READ trials for {profile} in {path}")
+        trials = []
+        for trial in report["trials"]:
+            rate = float(trial["active_interval"]["ring_gbps"])
+            if not 0 < rate <= 800 or trial["verified_payload_bytes"] != 128 << 30 or trial["overlap_lower_bound_ns"] <= 0:
+                raise ValueError(f"Invalid active-interval trial in {path}")
+            trials.append((rate / 4, rate / 4))
+        groups.append((label, fill, trials))
+    for mtu, fill in ((1500, HARDWARE_FILL), (4200, {**HARDWARE_FILL, "hatch": "xx"})):
+        groups.append((f"MTU {mtu}", fill,
+                       control_rates(run, f"hardware-{mtu}", "ring", transport="hardware", mtu=mtu, peers=4)))
+    return groups
+
+
+def full_slide(run, output):
+    # Read and validate both charts before saving either one.
+    series, groups = slide_one_way_data(run)
+    ring_groups = slide_ring_data(run)
+    fig, ax = plt.subplots(figsize=(COLUMN, 2.58))
+    fig.subplots_adjust(left=0.16, right=0.99, top=0.60, bottom=0.17)
+    for group, measurements in enumerate(groups):
+        for index, (trials, (label, fill)) in enumerate(zip(measurements, series, strict=True)):
+            x = group + 0.14 * (index - 2.5)
+            bar(ax, x, trials, fill, 0.12, 1, label=label if group == 0 else None, label_size=5.6)
+    style_axes(ax, "y")
+    ax.set(xlim=(-0.54, 1.54), ylim=(0, 225), yticks=range(0, 201, 50),
+           ylabel="Aggregate READ goodput (Gb/s)")
+    ax.set_xticks([0, 1], ("One 100G port\nOne peer", "Two 100G ports\nTwo peers"))
+    fig.legend(loc="upper center", bbox_to_anchor=(0.53, 0.99), frameon=False,
+               labelspacing=0.14, handlelength=1.6)
+    save(fig, "spark-one-way-read-goodput", output, provenance="Aggregate READ payload goodput leaving Spark-04.")
+
+    fig, ax = plt.subplots(figsize=(COLUMN, 2.56))
+    fig.subplots_adjust(left=0.16, right=0.99, bottom=0.33, top=0.85)
+    fig.text(0.57, 0.97, "Four-Spark full-duplex READ ring", weight="bold", ha="center", va="top")
+    for index, (_, fill, trials) in enumerate(ring_groups):
+        bar(ax, index, trials, fill, 0.55, 1, trial_step=0.085)
+    style_axes(ax, "y")
+    ax.set(xlim=(-0.59, 4.59), ylim=(0, 215), yticks=range(0, 201, 50),
+           ylabel="Mean goodput per Spark (Gb/s)")
+    ax.set_xticks(range(5), [label for label, _, _ in ring_groups], va="top", linespacing=1)
+    ax.tick_params(axis="x", labelsize=7.2)
+    for left, right, label in ((0, 2, "DPDK · MTU 4200"), (3, 4, "Hardware RoCEv2")):
+        transform = ax.get_xaxis_transform()
+        ax.plot([left - 0.37, right + 0.37], [-0.28, -0.28], transform=transform,
+                color=INK, lw=0.5, clip_on=False)
+        ax.text((left + right) / 2, -0.305, label, transform=transform, ha="center", va="top")
+    save(fig, "spark-full-duplex-read-goodput", output,
+         provenance="Payload goodput during synchronized traffic on all eight directions, divided by four Sparks.")
+
+
 def memif_preview(path, output):
     with path.open(newline="") as stream:
         rows = [row for row in csv.DictReader(stream) if row["operation"] == "read"]
@@ -98,11 +209,15 @@ if __name__ == "__main__":
     parser.add_argument("run", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--chart", choices=("one-way", "ring", "both"), default="both")
-    parser.add_argument("--memif", action="store_true", help="read the CSV from the local memif benchmark")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--memif", action="store_true", help="read the CSV from the local memif benchmark")
+    mode.add_argument("--full-slide", action="store_true", help="require every bandwidth series from slide 130")
     args = parser.parse_args()
     with plt.rc_context(PAPER_STYLE):
         if args.memif:
             memif_preview(args.run, args.output)
+        elif args.full_slide:
+            full_slide(args.run, args.output)
         else:
             if args.chart in ("one-way", "both"):
                 one_way(args.run, args.output)

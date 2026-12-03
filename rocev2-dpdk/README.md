@@ -111,8 +111,25 @@ at MTU 1500 and 4200. The ring uses MTU 4200. Select `--case ring` and
 `--ring-profile inline`, `default`, or `memfd` to measure each DPDK series
 from slide 130. Use a separate output directory for each profile. The ring
 reports whole-trial verified goodput and shared-interval goodput from the
-same physical receive histogram used for WRITE. The native and mixed
-hardware cases need their own runs.
+same physical receive histogram used for WRITE.
+
+Build the pinned `ib_read_bw` from the repository root with
+`bash tools/build_perftest.sh`. From `rocev2-dpdk`, run the native controls
+separately from any DPDK profiles. The controller holds the selected 100G
+ports in hardware RoCE mode during each sweep and checks restoration.
+
+```sh
+python3 tests/run_spark_native_read_bandwidth.py /tmp/spark-read-hardware-1500 --mtu 1500 --check
+python3 tests/run_spark_native_read_bandwidth.py /tmp/spark-read-hardware-1500 --mtu 1500
+python3 tests/run_spark_native_read_bandwidth.py /tmp/spark-read-hardware-4200 --mtu 4200
+```
+
+The `--full-slide` plot mode requires every bandwidth series from slide 130.
+Keep the four one-way DPDK case directories in the plot input root. Place
+the hardware sweeps in `hardware-1500` and `hardware-4200` and the ring
+sweeps in `ring-default`, `ring-inline`, and `ring-memfd`. The two mixed
+series require verified READ trial reports under `dpdk-to-hardware` and
+`hardware-to-dpdk`.
 
 ## Application-owned buffers
 
