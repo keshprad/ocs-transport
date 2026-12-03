@@ -1,11 +1,12 @@
 # Spark RDMA READ goodput
 
 The Spark-04 controller ran three trials per configuration using the
-installed `roce_dpdk0` bandwidth profiles and the READ binaries staged by
-commit `4bcc71f1`. Each directed transfer used 16 QPs and four polling workers
-per endpoint. Each QP completed and verified 1,024 READs of 1 MiB. The plot
-bars are medians of the trial timing-bound midpoints. Markers and whiskers
-show the individual midpoints and their timing bounds.
+installed `roce_dpdk0` bandwidth profiles. The one-way trials used the
+runner at `4bcc71f1`. The ring trials used the corrected relay ports from
+`1086eeb6`. Each directed transfer used 16 QPs and four polling workers per
+endpoint. Each QP completed and verified 1,024 READs of 1 MiB. The bars are
+medians of the trial timing-bound midpoints. Markers and whiskers show the
+individual midpoints and their timing bounds.
 
 ## One-way goodput from Spark-04
 
@@ -30,12 +31,42 @@ and mbuf allocation failures.
 
 [One-way endpoint logs, gate logs, and binary hashes](one-way-endpoints.tar.gz)
 
-## Regenerate the one-way chart
+## Four-Spark full-duplex ring
+
+Each trial verified 128 GiB across eight simultaneous directions at Ethernet
+MTU 4200 and RoCE PMTU 4096, with mlx5 TX inlining enabled. The chart uses
+whole-batch goodput divided by four. The WRITE figures in this table use
+the same whole-batch metric. Slide 130 uses goodput during the interval
+when all senders are active.
+[READ trials](ring/results.json) · [Archived WRITE trials](../../ring/2026-12-01/four-spark-verbs-inline/inline/results.json)
+
+| Operation | Aggregate median (range), Gb/s | Per-Spark median (range), Gb/s |
+| --- | ---: | ---: |
+| READ | 666.09 (647.58–669.33) | 166.52 (161.89–167.33) |
+| WRITE | 782.47 (782.45–782.64) | 195.62 (195.61–195.66) |
+
+The READ median was 14.9% below the archived WRITE median. In these
+profiles the READ payload leaves the responder VF, while the WRITE payload
+leaves the requester PF. The runs establish the gap for the two measured
+configurations. Its cause remains unresolved.
+
+The second READ trial recorded four retries and 82 port misses. The other
+two recorded zero of both. All trials recorded zero port RX errors, TX
+errors, and mbuf allocation failures. The four hosts returned to MTU 1500
+with the ring services stopped and the temporary overrides removed.
+[Ring endpoint logs, gate logs, and binary hashes](ring-endpoints.tar.gz)
+
+[Full-duplex PDF](spark-full-duplex-read-goodput.pdf) · [PNG](spark-full-duplex-read-goodput.png)
+
+The bandwidth charts cover the measured DPDK profiles. Hardware, mixed
+hardware/DPDK, and memfd variants of the physical READ bandwidth trials
+remain unmeasured.
+
+## Regenerate the bandwidth charts
 
 Run from the repository root with Python and Matplotlib installed.
 
 ```sh
 python3 rocev2-dpdk/results/figures/plot_spark_read_bandwidth.py \
-  rocev2-dpdk/results/read-write/2026-12-02-spark-bandwidth /tmp/spark-read-charts \
-  --chart one-way
+  rocev2-dpdk/results/read-write/2026-12-02-spark-bandwidth /tmp/spark-read-charts
 ```
