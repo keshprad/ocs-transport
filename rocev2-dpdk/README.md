@@ -107,10 +107,12 @@ python3 results/figures/plot_spark_read_bandwidth.py /tmp/spark-read-bandwidth /
 ```
 
 The one-way cases measure payload leaving Spark-04 on one or two cables
-at MTU 1500 and 4200. The ring uses MTU 4200 and inline TX. It reports
-verified payload goodput over the whole trial, with timing bounds from
-the requester start gates. The native and mixed hardware cases need
-their own runs.
+at MTU 1500 and 4200. The ring uses MTU 4200. Select `--case ring` and
+`--ring-profile inline`, `default`, or `memfd` to measure each DPDK series
+from slide 130. Use a separate output directory for each profile. The ring
+reports whole-trial verified goodput and shared-interval goodput from the
+same physical receive histogram used for WRITE. The native and mixed
+hardware cases need their own runs.
 
 ## Application-owned buffers
 

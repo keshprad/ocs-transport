@@ -46,21 +46,22 @@ def read_command(unit):
     return parse_command(systemctl("show", "-p", "ExecStart", "--value", unit))
 
 
-def read_args(argv, *, reverse, inline):
+def read_args(argv, *, reverse, inline, memfd=False):
     start = argv.index("--") + 1
     if reverse:
         argv[start] = {"tx": "rx", "rx": "tx"}[argv[start]]
     role = argv[start]
-    if "--start-gate" in argv:
-        gate = argv.index("--start-gate")
-        del argv[gate:gate + 2]
-    if "--app-post-batch" in argv:
-        batch = argv.index("--app-post-batch")
-        del argv[batch:batch + 2]
+    options = ("--start-gate", "--app-post-batch", "--mr-socket") if memfd else ("--start-gate", "--app-post-batch")
+    for option in options:
+        if option in argv:
+            index = argv.index(option)
+            del argv[index:index + 2]
     argv = [arg for arg in argv if arg not in ("--scatter-gather", "--verbs-queues")]
     argv += ["--read"]
     if role == "tx":
-        argv += ["--start-gate", "28872", "--app-post-batch", "32", "--verbs-queues"]
+        argv += ["--start-gate", "28872", "--app-post-batch", "32"]
+        if not memfd:
+            argv += ["--verbs-queues"]
     else:
         argv += ["--scatter-gather"]
     if inline:

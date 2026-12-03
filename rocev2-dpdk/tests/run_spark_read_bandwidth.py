@@ -31,8 +31,10 @@ ONE_WAY_PORTS = {
     "same-4200": (29040, 29041), "split-4200": (28998, 29028),
 }
 CASE_NAMES = (*ONE_WAY_PORTS, "ring")
+RING_PROFILES = ("inline", "default", "memfd")
 HOSTS = ("spark-04", "spark-01", "spark-02", "spark-03")
 SSH = ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8"]
+RING_COUNTER_PORTS = {host: ("enp1s0f0np0", "enP2p1s0f1np1") for host in HOSTS}
 
 
 @dataclass(frozen=True)
@@ -42,6 +44,7 @@ class Endpoint:
     role: str
     port: int
     mtu: int
+    ring_profile: str = "inline"
 
     @property
     def host(self):
@@ -58,8 +61,14 @@ class Endpoint:
     @property
     def settings(self):
         return bw.Profile(self.port, 16, 4, aggregate=True, ethernet_mtu=self.mtu,
-                          pmtu=4096 if self.mtu == 4200 else 1024, app_mode="mr-gather",
+                          pmtu=4096 if self.mtu == 4200 else 1024,
+                          app_mode="memfd-gather" if self.ring_profile == "memfd" else "mr-gather",
                           prefault_app=True, hugepages=self.mtu == 4200)
+
+    @property
+    def command_options(self):
+        return dict(reverse=not self.is_ring, inline=self.is_ring and self.ring_profile == "inline",
+                    memfd=self.ring_profile == "memfd")
 
     @property
     def shared_hugepages(self):
@@ -70,15 +79,15 @@ class Endpoint:
         return f"{self.host} {self.unit}"
 
 
-def ring_endpoint(host, placement, role, port, ip):
+def ring_endpoint(host, placement, role, port, ip, profile):
     right = (placement == "reverse") == (role == "tx")
     pci = "0002:01:00.1" if right else "0000:01:00.0"
     interface = "enP2p1s0f1np1" if right else "enp1s0f0np0"
     return Endpoint((host, pci, interface, ip), f"ocs-roce-ring-verbs-{placement}-{role}.service",
-                    role, port, 4200)
+                    role, port, 4200, profile)
 
 
-def endpoint_pairs(case):
+def endpoint_pairs(case, *, ring_profile="inline"):
     if case == "ring":
         # Stock service names encode which PCIe path drives the peer link.
         paths = (
@@ -91,8 +100,8 @@ def endpoint_pairs(case):
             ("forward", ("spark-04", 28873, "10.61.0.2"), ("spark-03", 29404, "198.18.94.1")),
             ("forward", ("spark-01", 28875, "10.61.0.6"), ("spark-04", 28875, "10.61.0.5")),
         )
-        return [(ring_endpoint(tx, placement, "tx", tx_port, tx_ip),
-                 ring_endpoint(rx, placement, "rx", rx_port, rx_ip))
+        return [(ring_endpoint(tx, placement, "tx", tx_port, tx_ip, ring_profile),
+                 ring_endpoint(rx, placement, "rx", rx_port, rx_ip, ring_profile))
                 for placement, (tx, tx_port, tx_ip), (rx, rx_port, rx_ip) in paths]
     # Reverse the requester and responder so the two payload streams still leave Spark-04.
     topology, mtu = case.split("-")
@@ -149,7 +158,7 @@ def preflight(commands, case_pairs, sockets):
                 for option, value in (("--writes", profile.writes), ("--workers", profile.workers),
                                       ("--qps", profile.qps), ("--tx-burst", profile.tx_burst)):
                     bw.require(argv[argv.index(option) + 1] == str(value), f"{endpoint.label}: unexpected {option}")
-                service_command(read_args(argv, reverse=not endpoint.is_ring, inline=endpoint.is_ring))
+                service_command(read_args(argv, **endpoint.command_options))
                 link = bw.verify_link(commands, endpoint.link, require_data_ip=False)
                 bw.require((link["ethernet_mtu"], link["link_mbps"]) == (1500, 100000),
                            f"{endpoint.label}: expected idle 100G link at MTU 1500")
@@ -163,18 +172,22 @@ def preflight(commands, case_pairs, sockets):
                 commands.run(receiver.host, "python3", "-c",
                              "import socket, sys; socket.create_server(('127.0.0.1', int(sys.argv[1]))).close()",
                              receiver.port)
+        if case == "ring":
+            for host, interfaces in RING_COUNTER_PORTS.items():
+                for interface in interfaces:
+                    counters = commands.run(host, "taskset", "-c", "19", "ethtool", "-S", interface)
+                    bw.require(re.search(r"^\s*rx_4096_to_8191_bytes_phy: \d+$", counters, re.M),
+                               f"{host} {interface}: WRITE ring's physical RX histogram is unavailable")
         print(f"{case}: preflight passed, including the READ commands and control ports", flush=True)
 
 
 def stage_hosts(commands, case_pairs, output):
     sha256 = {name: hashlib.sha256((ROOT / name).read_bytes()).hexdigest() for name in BINARIES}
     units = {}
-    for case, pairs in case_pairs.items():
+    for pairs in case_pairs.values():
         for pair in pairs:
             for endpoint in pair:
-                units.setdefault(endpoint.host, {})[endpoint.unit] = {
-                    "reverse": not endpoint.is_ring, "inline": case == "ring",
-                }
+                units.setdefault(endpoint.host, {})[endpoint.unit] = endpoint.command_options
     stages = {}
     for host, services in units.items():
         stage = commands.run(host, "mktemp", "-d", "/tmp/ocs-read-bw.XXXXXXXX").strip()
@@ -222,13 +235,39 @@ def parse_read(endpoint, messages):
         (retries,) = [match[1] for line in messages if
                       (match := re.fullmatch(rf"READ complete: {total} bytes verified, {profile.packets} response packets, (\d+) retries", line))]
         fields["retries"] = int(retries)
-        marker = f"Application observed {profile.writes} READ completions per QP via libibverbs"
-        bw.require(marker in messages, f"{endpoint.label}: no application verbs READ completions")
+        suffix = " via libibverbs" if profile.native_mr else ""
+        marker = f"Application observed {profile.writes} READ completions per QP{suffix}"
+        bw.require(marker in messages, f"{endpoint.label}: no application READ completions for {profile.app_mode}")
     else:
+        mapping = "DMA-BUF" if profile.native_mr else "DMA"
         bw.require(f"READ served: {total} bytes" in messages and
-                   f"Application DMA-BUF region mapped for scatter/gather TX ({total} bytes)" in messages,
+                   f"Application {mapping} region mapped for scatter/gather TX ({total} bytes)" in messages,
                    f"{endpoint.label}: no verified scatter/gather READ responder")
     return fields
+
+
+def active_ring_goodput(output, sample, timing, active_start, active_end):
+    """Use the same common-interval physical histogram metric as the WRITE slide."""
+    rates = {}
+    for host, interfaces in RING_COUNTER_PORTS.items():
+        gate = timing[host]
+        epoch = gate["sender_gate_ns"] - ring.GATE_LEAD_NS
+        log = output / f"{sample}-{host}-gate.log"
+        counters = [json.loads(line) for line in log.read_text().splitlines() if line.startswith("{")]
+        for interface in interfaces:
+            rows = [row for row in counters if row["interface"] == interface]
+            bw.require(len(rows) == 5, f"{host} {interface}: expected five RX histogram samples")
+            first, last = rows[0], rows[-1]
+            earliest = gate["controller_sent_ns"] + first["start_ns"] - epoch
+            latest = gate["controller_received_ns"] + last["end_ns"] - epoch
+            bw.require(active_start <= earliest < latest <= active_end,
+                       f"{host} {interface}: RX histogram samples fell outside the shared data interval")
+            packets = last["data_packets"] - first["data_packets"]
+            elapsed = (last["start_ns"] + last["end_ns"] - first["start_ns"] - first["end_ns"]) / 2
+            bw.require(elapsed > 0 and 0 < packets * 4096 * 8 / elapsed <= 100,
+                       f"{host} {interface}: invalid physical READ rate")
+            rates[f"{host}/{interface}"] = packets * 4096 * 8 / elapsed
+    return {"ring_gbps": sum(rates.values()), "port_gbps": rates}
 
 
 def run_trial(commands, output, sample, pairs, *, with_vfs):
@@ -246,7 +285,8 @@ def run_trial(commands, output, sample, pairs, *, with_vfs):
         for endpoint in responders:
             bw.wait_endpoint(commands, endpoint, invocations[endpoint], deadline, ready=True)
             bw.verify_loopback_listener(commands, endpoint.host, endpoint.port)
-        timing = ring.release_ring(commands, output, sample, invocations, senders=senders, timeout=90)
+        timing = ring.release_ring(commands, output, sample, invocations, senders=senders, timeout=90,
+                                   counter_ports=RING_COUNTER_PORTS if with_vfs else None)
         results = {}
         deadline = time.monotonic() + 120
         for endpoint in (*senders, *responders):
@@ -266,17 +306,22 @@ def run_trial(commands, output, sample, pairs, *, with_vfs):
             starts.append(start)
             finishes.append([value + duration for value in start])
             durations.append(duration)
-        overlap = min(start for start, _ in finishes) - max(end for _, end in starts)
+        active_start = max(end for _, end in starts)
+        active_end = min(start for start, _ in finishes)
+        overlap = active_end - active_start
         bw.require(overlap > 0, "READ requester timing windows did not overlap")
         longest = max(end for _, end in finishes) - min(start for start, _ in starts)
         shortest = max(max(durations), max(start for start, _ in finishes) - min(end for _, end in starts))
         total = sum(ep.settings.payload for ep in senders)
-        return {
+        trial = {
             "verified_payload_bytes": total, "gate": timing, "overlap_lower_bound_ns": overlap,
             "aggregate_payload_gbps_bounds": [total * 8 / longest, total * 8 / shortest],
             "links": {f"{rx.host}-to-{tx.host}-{tx.port}": {"requester": results[tx], "responder": results[rx]}
                       for tx, rx in pairs},
         }
+        if with_vfs:
+            trial["active_interval"] = active_ring_goodput(output, sample, timing, active_start, active_end)
+        return trial
     finally:
         ring.cleanup_invocations(commands, output, sample, invocations)
 
@@ -286,7 +331,10 @@ def run_case(case, pairs, commands, sockets, output, trials):
     mtu = pairs[0][0].mtu
     hosts = sorted({endpoint.host for pair in pairs for endpoint in pair})
     output.mkdir()
-    report = dict(operation="read", case=case, ethernet_mtu=mtu, tx_inline=with_vfs, trials=[])
+    report = dict(operation="read", case=case, ethernet_mtu=mtu,
+                  tx_inline=pairs[0][0].command_options["inline"], trials=[])
+    if with_vfs:
+        report["ring_profile"] = pairs[0][0].ring_profile
     with ExitStack() as stack:
         stack.enter_context(ring.control_tunnels(commands, sockets, pairs, hosts=HOSTS))
         if mtu == 4200:
@@ -311,6 +359,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
     parser.add_argument("--case", action="append", choices=CASE_NAMES)
+    parser.add_argument("--ring-profile", choices=RING_PROFILES, default="inline")
     parser.add_argument("--samples", type=int, default=5)
     parser.add_argument("--check", action="store_true", help="check the installed profiles without sudo prompts")
     parser.add_argument("--restore", action="store_true", help="restore the temporary overrides recorded in OUTPUT")
@@ -328,7 +377,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="ocs-read-bw-control-") as directory:
         sockets = Path(directory)
         commands = bw.Commands(sockets)
-        case_pairs = {case: endpoint_pairs(case) for case in cases}
+        case_pairs = {case: endpoint_pairs(case, ring_profile=args.ring_profile) for case in cases}
         preflight(commands, case_pairs, sockets)
         if args.check:
             return
