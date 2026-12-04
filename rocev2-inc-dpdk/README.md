@@ -2,6 +2,8 @@
 
 Two native verbs workers use a DPDK service as a virtual switch for the pull allreduce in Klenk §IV.B. After an input-ready barrier, each worker requests its own shard with `REDUCE_LOAD`. The service reads the shard from both inputs, reduces it, and streams the result to its owner. The owners then upload their reduced bytes in a separate allgather. The service forwards each upload to the other worker and writes `DONE` after both outputs are complete.
 
+Spark4 creates separate input and output multicast regions (MCRs) at bootstrap. Each entry records its ID, logical start address, size, target ranks, and expected pull responses. Each range fits the smallest registered buffer for that range. Spark4 resolves a logical address and target rank to its registered address, remote key, and QP before sending a data READ or WRITE. The input MCR expects two responses. The output MCR is used for WRITEs, whose acknowledgments are tracked by their QPs.
+
 The service uses ordinary RC RoCEv2 READs and WRITEs to implement the logical reduction load and multicast store. It serializes shard windows and grants each upload only after it can reuse the scratch buffer. Compare with commit `f19d9186` for the earlier fused delivery baseline.
 
 ## Build and verify

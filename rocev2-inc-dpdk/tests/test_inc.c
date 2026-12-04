@@ -11,8 +11,10 @@ struct worker {
     struct roce_read_responder read;
     struct roce_responder write;
     struct roce_responder gather;
-    float input[COUNT];
-    float output[COUNT];
+    struct roce_region output_region;
+    struct roce_region status_region;
+    float input[COUNT + 1];
+    float output[COUNT + 1];
     struct inc_status status;
     uint32_t load_seq;
     uint32_t uploaded_bytes;
@@ -44,17 +46,21 @@ static struct roce_qp reverse_qp(struct roce_qp qp)
 static uint8_t *resolve(void *context, uint32_t rkey, uint64_t address, uint32_t size)
 {
     struct worker *worker = context;
-    if (rkey == 2 && address <= sizeof(worker->output) && size <= sizeof(worker->output) - address)
-        return (uint8_t *)worker->output + address;
-    if (rkey == 3 && size == INC_WORD_BYTES && address % INC_WORD_BYTES == 0 &&
-        address <= sizeof(worker->status) - size)
-        return (uint8_t *)&worker->status + address;
+    uint64_t offset = address - worker->output_region.address;
+    if (rkey == worker->output_region.rkey && offset <= worker->output_region.size &&
+        size <= worker->output_region.size - offset)
+        return (uint8_t *)worker->output + offset;
+    offset = address - worker->status_region.address;
+    if (rkey == worker->status_region.rkey && size == INC_WORD_BYTES && offset % INC_WORD_BYTES == 0 &&
+        offset <= sizeof(worker->status) - size)
+        return (uint8_t *)&worker->status + offset;
     return NULL;
 }
 
 static void setup(struct test *test)
 {
     struct inc_peer peers[INC_WORKERS];
+    struct roce_region bindings[INC_MCR_COUNT][INC_WORKERS];
     for (unsigned int i = 0; i < INC_WORKERS; ++i) {
         struct roce_qp read = { .local.ipv4 = 0xc0000201, .peer.ipv4 = 0xc0000202 + i,
                                 .local_qpn = 1 + 2 * i, .peer_qpn = 10 + 2 * i, .pmtu = PMTU };
@@ -62,15 +68,23 @@ static void setup(struct test *test)
         ++write.local_qpn;
         ++write.peer_qpn;
         struct worker *worker = &test->workers[i];
+        uint64_t base = 0x10000 * (i + 1);
+        uint32_t key = 0x100 * (i + 1);
+        bindings[INC_MCR_INPUT][i] = (struct roce_region) {
+            .address = base, .rkey = key + 1, .size = (COUNT + (i == 0)) * INC_WORD_BYTES,
+        };
+        worker->output_region = bindings[INC_MCR_OUTPUT][i] = (struct roce_region) {
+            .address = base + 0x1000, .rkey = key + 2, .size = (COUNT + (i == 1)) * INC_WORD_BYTES,
+        };
+        worker->status_region = (struct roce_region) {
+            .address = base + 0x2000, .rkey = key + 3, .size = sizeof(worker->status),
+        };
         peers[i] = (struct inc_peer) {
-            .read_qp = read, .write_qp = write,
-            .input = { .rkey = 1, .size = sizeof(worker->input) },
-            .output = { .rkey = 2, .size = sizeof(worker->output) },
-            .status = { .rkey = 3, .size = sizeof(worker->status) },
+            .read_qp = read, .write_qp = write, .status = worker->status_region,
             .read_psn = ROCE_PSN_MASK - i, .write_psn = ROCE_PSN_MASK - 1 - i,
         };
         worker->read = (struct roce_read_responder) {
-            .qp = reverse_qp(read), .expected = peers[i].read_psn, .region = peers[i].input,
+            .qp = reverse_qp(read), .expected = peers[i].read_psn, .region = bindings[INC_MCR_INPUT][i],
             .buffer = (const uint8_t *)worker->input,
         };
         worker->write = (struct roce_responder) {
@@ -84,7 +98,36 @@ static void setup(struct test *test)
         for (unsigned int j = 0; j < COUNT; ++j)
             worker->input[j] = (i + 1) * (float)j;
     }
-    assert(inc_init(&test->inc, peers, WINDOW));
+    assert(inc_init(&test->inc, peers, bindings, WINDOW));
+}
+
+static void check_mcr_bindings(struct test *test)
+{
+    struct inc_collective *inc = &test->inc;
+    const struct inc_mcr *input = &inc->mcrs[INC_MCR_INPUT];
+    const struct inc_mcr *output = &inc->mcrs[INC_MCR_OUTPUT];
+    struct inc_remote remote;
+    assert(input->id == INC_MCR_INPUT && input->expected_responses == INC_WORKERS);
+    assert(output->id == INC_MCR_OUTPUT && !output->expected_responses);
+    assert(input->size == COUNT * INC_WORD_BYTES && output->size == COUNT * INC_WORD_BYTES);
+    assert(input->start_address + input->size < output->start_address);
+    for (unsigned int i = 0; i < INC_WORKERS; ++i) {
+        const struct worker *worker = &test->workers[i];
+        assert(inc_mcr_resolve(inc, input->start_address + PMTU, INC_WORD_BYTES, i, &remote));
+        assert(remote.region.address == worker->read.region.address + PMTU);
+        assert(remote.region.rkey == worker->read.region.rkey && remote.region.size == INC_WORD_BYTES);
+        assert(remote.qp->peer_qpn == worker->read.qp.local_qpn);
+        assert(inc_mcr_resolve(inc, output->start_address + PMTU, INC_WORD_BYTES, i, &remote));
+        assert(remote.region.address == worker->output_region.address + PMTU);
+        assert(remote.region.rkey == worker->output_region.rkey && remote.region.size == INC_WORD_BYTES);
+        assert(remote.qp->peer_qpn == worker->write.qp.local_qpn);
+    }
+    assert(!inc_mcr_resolve(inc, input->start_address - 1, INC_WORD_BYTES, 0, &remote));
+    assert(!inc_mcr_resolve(inc, input->start_address + input->size - 1, INC_WORD_BYTES, 0, &remote));
+    assert(!inc_mcr_resolve(inc, output->start_address + output->size - 1, INC_WORD_BYTES, 1, &remote));
+    assert(!inc_mcr_resolve(inc, output->start_address + output->size, INC_WORD_BYTES, 0, &remote));
+    assert(!inc_mcr_resolve(inc, output->start_address, INC_WORD_BYTES, INC_WORKERS, &remote));
+    assert(!inc_begin(inc, INC_ALLREDUCE, 1, COUNT + 1, NULL, 0));
 }
 
 static void wire_packet(const struct roce_packet *packet, uint8_t frame[ROCE_MAX_FRAME],
@@ -261,6 +304,8 @@ int main(void)
     struct test test = {0};
     float component[COUNT];
     setup(&test);
+    check_mcr_bindings(&test);
+    puts("MCR lookup and range validation passed");
     run(&test, INC_LD_REDUCE, 1, COUNT, component);
     assert(test.read_requests == 6 && test.result_writes == 0);
     for (unsigned int i = 0; i < COUNT; ++i) {

@@ -176,7 +176,8 @@ static bool bootstrap(struct service *service, int listener, uint32_t window_byt
         workers[worker.rank] = worker;
     }
 
-    struct inc_peer bindings[INC_WORKERS];
+    struct inc_peer peers[INC_WORKERS];
+    struct roce_region bindings[INC_MCR_COUNT][INC_WORKERS];
     for (unsigned int i = 0; i < INC_WORKERS; ++i) {
         struct service_peer *peer = &service->peers[i];
         const struct inc_endpoint *worker = &workers[i];
@@ -193,19 +194,20 @@ static bool bootstrap(struct service *service, int listener, uint32_t window_byt
             return false;
         local->regions[INC_INPUT] = mailbox;
         local->regions[INC_GATHER_INBOX] = inbox;
-        bindings[i] = (struct inc_peer) {
+        bindings[INC_MCR_INPUT][i] = worker->regions[INC_INPUT];
+        bindings[INC_MCR_OUTPUT][i] = worker->regions[INC_OUTPUT];
+        peers[i] = (struct inc_peer) {
             .read_qp = make_qp(local, worker, INC_READ_LANE), .write_qp = make_qp(local, worker, INC_WRITE_LANE),
             .read_psn = local->psn[INC_READ_LANE], .write_psn = local->psn[INC_WRITE_LANE],
-            .input = worker->regions[INC_INPUT], .output = worker->regions[INC_OUTPUT],
             .status = worker->regions[INC_STATUS],
         };
         peer->collective = &service->inc;
         peer->write_rx = (struct roce_responder) {
-            .qp = bindings[i].write_qp, .resolve = resolve_worker_write, .target_context = peer,
+            .qp = peers[i].write_qp, .resolve = resolve_worker_write, .target_context = peer,
             .expected = worker->psn[INC_WRITE_LANE],
         };
         if (i && peer->port == service->peers[0].port &&
-            bindings[i].read_qp.local.ipv4 == bindings[0].read_qp.local.ipv4 &&
+            peers[i].read_qp.local.ipv4 == peers[0].read_qp.local.ipv4 &&
             worker->address.ipv4 == workers[0].address.ipv4) {
             errno = EADDRINUSE;
             return false;
@@ -216,7 +218,7 @@ static bool bootstrap(struct service *service, int listener, uint32_t window_byt
             return false;
         }
     }
-    if (!inc_init(&service->inc, bindings, window_bytes)) {
+    if (!inc_init(&service->inc, peers, bindings, window_bytes)) {
         errno = EINVAL;
         return false;
     }
@@ -368,8 +370,7 @@ static bool start_ready_collective(struct service *service)
     enum inc_operation op = first->local.operation;
     if (first->finished || second->finished || count > UINT32_MAX / INC_WORD_BYTES ||
         count != second->ready_count ||
-        count * (uint64_t)INC_WORD_BYTES > service->inc.peers[0].input.size ||
-        count * (uint64_t)INC_WORD_BYTES > service->inc.peers[1].input.size ||
+        count * (uint64_t)INC_WORD_BYTES > service->inc.mcrs[INC_MCR_INPUT].size ||
         !prepare_component(service, op, count) ||
         !inc_begin(&service->inc, op, seq, count, (uint8_t *)service->component, service->component_capacity))
         return false;

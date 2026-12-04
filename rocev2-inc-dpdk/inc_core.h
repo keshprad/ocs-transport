@@ -48,15 +48,30 @@ static inline struct inc_shard inc_get_shard(unsigned int rank, uint32_t size)
 struct inc_peer {
     struct roce_qp read_qp;
     struct roce_qp write_qp;
-    struct roce_region input;
-    struct roce_region output;
     struct roce_region status;
     uint32_t read_psn;
     uint32_t write_psn;
 };
 
+enum inc_mcr_id { INC_MCR_INPUT, INC_MCR_OUTPUT, INC_MCR_COUNT };
+
+struct inc_mcr {
+    enum inc_mcr_id id;
+    uint64_t start_address;
+    uint32_t size;
+    unsigned int target_ids[INC_WORKERS];
+    unsigned int expected_responses;
+};
+
+struct inc_remote {
+    struct roce_region region;
+    const struct roce_qp *qp;
+};
+
 struct inc_collective {
     struct inc_peer peers[INC_WORKERS];
+    struct inc_mcr mcrs[INC_MCR_COUNT];
+    struct roce_region bindings[INC_MCR_COUNT][INC_WORKERS];
     struct roce_requester reads[INC_WORKERS];
     struct roce_requester writes[INC_WORKERS];
     uint8_t *storage;
@@ -84,7 +99,10 @@ struct inc_collective {
 /* A successful send takes ownership of the packet bytes before returning. */
 typedef bool (*inc_send_fn)(void *context, unsigned int peer, const struct roce_packet *packet);
 
-bool inc_init(struct inc_collective *inc, const struct inc_peer peers[INC_WORKERS], uint32_t window_bytes);
+bool inc_init(struct inc_collective *inc, const struct inc_peer peers[INC_WORKERS],
+              const struct roce_region bindings[INC_MCR_COUNT][INC_WORKERS], uint32_t window_bytes);
+bool inc_mcr_resolve(const struct inc_collective *inc, uint64_t address, uint32_t length,
+                     unsigned int target, struct inc_remote *remote);
 void inc_destroy(struct inc_collective *inc);
 bool inc_begin(struct inc_collective *inc, enum inc_operation operation, uint32_t sequence,
                uint32_t count, uint8_t *component, size_t component_capacity);
