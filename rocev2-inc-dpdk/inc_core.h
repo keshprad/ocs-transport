@@ -7,17 +7,50 @@ extern "C" {
 
 #include "roce_rc.h"
 
-enum { INC_WORKERS = 2, INC_WORD_BYTES = 4, INC_READY_BYTES = 8 };
+enum { INC_WORKERS = 2, INC_WORD_BYTES = 4 };
 
 enum inc_operation { INC_ALLREDUCE, INC_LD_REDUCE, INC_BROADCAST };
-enum inc_phase { INC_IDLE, INC_TRANSFER, INC_NOTIFY, INC_COMPLETE, INC_FAILED };
+enum inc_phase {
+    INC_IDLE, INC_BARRIER, INC_WAIT_LOADS, INC_TRANSFER, INC_GATHER_GRANT,
+    INC_GATHER_UPLOAD, INC_GATHER_FORWARD, INC_NOTIFY, INC_COMPLETE, INC_FAILED,
+};
+enum inc_command_kind { INC_COMMAND_READY = 1, INC_COMMAND_REDUCE_LOAD };
+
+struct inc_command {
+    uint32_t kind;
+    uint32_t sequence;
+    uint32_t arg0;
+    uint32_t arg1;
+};
+
+struct inc_status {
+    uint32_t ready_seq;
+    uint32_t gather_end;
+    uint32_t done_seq;
+};
+
+struct inc_shard {
+    uint32_t offset;
+    uint32_t length;
+};
+
+static inline struct inc_shard inc_get_shard(unsigned int rank, uint32_t size)
+{
+    uint32_t split = ((size / INC_WORD_BYTES + 1) / INC_WORKERS) * INC_WORD_BYTES;
+    struct inc_shard shard = {0, split};
+    if (rank) {
+        shard.offset = split;
+        shard.length = size - split;
+    }
+    return shard;
+}
 
 struct inc_peer {
     struct roce_qp read_qp;
     struct roce_qp write_qp;
     struct roce_region input;
     struct roce_region output;
-    struct roce_region done;
+    struct roce_region status;
     uint32_t read_psn;
     uint32_t write_psn;
 };
@@ -34,8 +67,16 @@ struct inc_collective {
     uint32_t size;
     uint32_t offset;
     uint32_t length;
+    uint32_t end;
     uint32_t reduced_packets;
-    uint32_t notification;
+    uint32_t sequence;
+    uint32_t signal_value;
+    uint32_t signal_offset;
+    unsigned int owner;
+    unsigned int write_mask;
+    unsigned int load_mask;
+    unsigned int served_mask;
+    bool uploaded;
     enum inc_operation operation;
     enum inc_phase phase;
 };
@@ -47,6 +88,10 @@ bool inc_init(struct inc_collective *inc, const struct inc_peer peers[INC_WORKER
 void inc_destroy(struct inc_collective *inc);
 bool inc_begin(struct inc_collective *inc, enum inc_operation operation, uint32_t sequence,
                uint32_t count, uint8_t *component, size_t component_capacity);
+bool inc_request_shard(struct inc_collective *inc, unsigned int rank, uint32_t sequence,
+                       uint32_t offset, uint32_t length);
+uint8_t *inc_gather_target(struct inc_collective *inc, unsigned int rank, uint32_t length);
+void inc_gather_uploaded(struct inc_collective *inc);
 void inc_receive(struct inc_collective *inc, unsigned int peer, const struct roce_packet *packet,
                  uint64_t now);
 void inc_poll(struct inc_collective *inc, uint64_t now, inc_send_fn send, void *context);

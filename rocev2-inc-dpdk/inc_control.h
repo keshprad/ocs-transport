@@ -4,7 +4,7 @@
 #include "inc_core.h"
 
 enum inc_lane { INC_READ_LANE, INC_WRITE_LANE, INC_LANES };
-enum inc_binding { INC_INPUT, INC_OUTPUT, INC_DONE, INC_REGIONS };
+enum inc_binding { INC_INPUT, INC_OUTPUT, INC_STATUS, INC_GATHER_INBOX, INC_REGIONS };
 
 struct inc_endpoint {
     struct roce_address address;
@@ -13,7 +13,7 @@ struct inc_endpoint {
     enum inc_operation operation;
     uint32_t qpn[INC_LANES];
     uint32_t psn[INC_LANES];
-    struct roce_region regions[INC_REGIONS]; /* Region zero is the READY mailbox on the service. */
+    struct roce_region regions[INC_REGIONS]; /* The service uses INC_INPUT for commands. */
 };
 
 bool inc_parse_ip(const char *arg, uint32_t *ip);

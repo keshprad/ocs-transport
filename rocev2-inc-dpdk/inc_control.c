@@ -9,7 +9,7 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
-enum { INC_PROTOCOL = 0x494e4301, ENDPOINT_WORDS = 11 + 5 * INC_REGIONS };
+enum { INC_PROTOCOL = 0x494e4302, ENDPOINT_WORDS = 11 + 5 * INC_REGIONS };
 
 bool inc_parse_ip(const char *arg, uint32_t *ip)
 {
@@ -33,10 +33,9 @@ bool inc_parse_operation(const char *arg, enum inc_operation *op)
     return true;
 }
 
-static bool transfer(int fd, uint32_t data[ENDPOINT_WORDS], bool sending)
+static bool transfer(int fd, void *data, size_t remaining, bool sending)
 {
-    uint8_t *pos = (uint8_t *)data;
-    size_t remaining = ENDPOINT_WORDS * sizeof(*data);
+    uint8_t *pos = data;
     while (remaining) {
         ssize_t n = sending ? send(fd, pos, remaining, MSG_NOSIGNAL) : recv(fd, pos, remaining, 0);
         if (n < 0 && errno == EINTR)
@@ -72,19 +71,23 @@ bool inc_send_endpoint(int fd, const struct inc_endpoint *endpoint)
         words[3] = htonl((uint32_t)(region.size >> 32));
         words[4] = htonl((uint32_t)region.size);
     }
-    return transfer(fd, data, true);
+    return transfer(fd, data, sizeof(data), true);
 }
 
 bool inc_recv_endpoint(int fd, struct inc_endpoint *endpoint)
 {
     uint32_t data[ENDPOINT_WORDS];
-    if (!transfer(fd, data, false))
+    if (!transfer(fd, data, sizeof(data[0]), false))
+        return false;
+    if (ntohl(data[0]) != INC_PROTOCOL)
+        goto invalid;
+    if (!transfer(fd, data + 1, sizeof(data) - sizeof(data[0]), false))
         return false;
     uint32_t pmtu = ntohl(data[2]), operation = ntohl(data[3]);
     *endpoint = (struct inc_endpoint) { .rank = ntohl(data[1]), .pmtu = pmtu,
                                         .operation = operation, .address.ipv4 = ntohl(data[4]) };
     memcpy(endpoint->address.mac, &data[5], ROCE_MAC_LEN);
-    if (ntohl(data[0]) != INC_PROTOCOL || endpoint->rank >= INC_WORKERS || pmtu > UINT16_MAX ||
+    if (endpoint->rank >= INC_WORKERS || pmtu > UINT16_MAX ||
         !roce_valid_pmtu(endpoint->pmtu) || operation > INC_BROADCAST || !endpoint->address.ipv4)
         goto invalid;
     for (unsigned int lane = 0; lane < INC_LANES; ++lane) {

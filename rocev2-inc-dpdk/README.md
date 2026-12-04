@@ -1,6 +1,8 @@
 # RoCEv2 DPDK in-network compute PoC
 
-The service terminates RC RoCEv2 on a DPDK host. Two native verbs workers expose registered host buffers. The service pulls each worker's input in windows, reduces matched FP32 spans as the READ responses arrive, and streams acknowledged WRITEs into both output buffers. The worker client uses a plain RDMA WRITE to publish readiness and polls a completion word that the service writes after both outputs are acknowledged.
+Two native verbs workers use a DPDK service as a virtual switch for the pull allreduce in Klenk §IV.B. After an input-ready barrier, each worker requests its own shard with `REDUCE_LOAD`. The service reads the shard from both inputs, reduces it, and streams the result to its owner. The owners then upload their reduced bytes in a separate allgather. The service forwards each upload to the other worker and writes `DONE` after both outputs are complete.
+
+The service uses ordinary RC RoCEv2 READs and WRITEs to implement the logical reduction load and multicast store. It serializes shard windows and grants each upload only after it can reuse the scratch buffer. Compare with commit `f19d9186` for the earlier fused delivery baseline.
 
 ## Build and verify
 
@@ -9,7 +11,7 @@ make -C rocev2-inc-dpdk check
 make -C rocev2-inc-dpdk all
 ```
 
-`check` builds with a C compiler and runs independent `ld-reduce` and broadcast tests using the shared RC requester, responder, and wire codec. It also checks streaming before the final READ response, PSN wraparound, a partial last packet, and recovery from packet and ACK loss. To build the service and the hardware component worker, make `libdpdk` and `libibverbs` available through `pkg-config`.
+`check` builds with a C compiler and runs standalone `ld-reduce`, broadcast, and two-phase allreduce tests with the shared RC requester, responder, and wire codec. The allreduce test checks owner-only output before allgather and verifies that forwarding uses the bytes the owner uploads. It covers packet and ACK loss, PSN wraparound, an uneven split, and a one-element input. To build the service and the hardware component worker, make `libdpdk` and `libibverbs` available through `pkg-config`.
 
 ## Run the hardware component tests
 
@@ -50,12 +52,12 @@ make -C rocev2-inc-dpdk mscclpp MSCCLPP_PREFIX="$MSCCLPP_PREFIX"
 export LD_LIBRARY_PATH="$MSCCLPP_PREFIX/lib:${LD_LIBRARY_PATH:-}"
 ```
 
-Start the service with `MODE=allreduce`. Launch `inc_nccl_smoke` with two MPI ranks, one per worker host. Pass the local device, port, GID, and data IP to each rank. When the workers use different settings, give each rank its own argument list.
+Start the service with `MODE=allreduce`. Use matching worker and service binaries for bootstrap protocol v2. Launch `inc_nccl_smoke` with two MPI ranks, one per worker host. Pass the local device, port, GID, and data IP to each rank. When the workers use different settings, give each rank its own argument list.
 
 ```sh
 mpirun -x LD_LIBRARY_PATH \
-  -np 1 --host "$WORKER0" /path/to/inc_nccl_smoke "$VERBS0" "$PORT0" "$GID0" "$DATA0" "$CONTROL_IP" "$TCP_PORT" "$PMTU" 262147 2 \
-  : -np 1 --host "$WORKER1" /path/to/inc_nccl_smoke "$VERBS1" "$PORT1" "$GID1" "$DATA1" "$CONTROL_IP" "$TCP_PORT" "$PMTU" 262147 2
+  -np 1 --host "$WORKER0" /path/to/inc_nccl_smoke "$VERBS0" "$PORT0" "$GID0" "$DATA0" "$CONTROL_IP" "$TCP_PORT" "$PMTU" 524291 2 \
+  : -np 1 --host "$WORKER1" /path/to/inc_nccl_smoke "$VERBS1" "$PORT1" "$GID1" "$DATA1" "$CONTROL_IP" "$TCP_PORT" "$PMTU" 524291 2
 ```
 
 Verify that both workers report the correct result and the service reports two completed collectives. With a multi-packet window, look for the service's streaming message.

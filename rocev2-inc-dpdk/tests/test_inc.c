@@ -10,9 +10,12 @@ enum { PMTU = 256, WINDOW = 3 * PMTU, COUNT = (2 * WINDOW + 12) / INC_WORD_BYTES
 struct worker {
     struct roce_read_responder read;
     struct roce_responder write;
+    struct roce_responder gather;
     float input[COUNT];
     float output[COUNT];
-    uint32_t done;
+    struct inc_status status;
+    uint32_t load_seq;
+    uint32_t uploaded_bytes;
     struct roce_packet feedback;
     bool pending_feedback;
 };
@@ -22,9 +25,14 @@ struct test {
     struct worker workers[INC_WORKERS];
     bool drop_read;
     bool drop_ack;
+    bool drop_grant_ack;
+    bool drop_gather_ack;
     bool streamed;
+    bool gather_started;
+    bool independent_load;
     uint32_t read_requests;
     uint32_t result_writes;
+    uint32_t uploads;
 };
 
 static struct roce_qp reverse_qp(struct roce_qp qp)
@@ -38,8 +46,9 @@ static uint8_t *resolve(void *context, uint32_t rkey, uint64_t address, uint32_t
     struct worker *worker = context;
     if (rkey == 2 && address <= sizeof(worker->output) && size <= sizeof(worker->output) - address)
         return (uint8_t *)worker->output + address;
-    if (rkey == 3 && address == 0 && size == sizeof(worker->done))
-        return (uint8_t *)&worker->done;
+    if (rkey == 3 && size == INC_WORD_BYTES && address % INC_WORD_BYTES == 0 &&
+        address <= sizeof(worker->status) - size)
+        return (uint8_t *)&worker->status + address;
     return NULL;
 }
 
@@ -57,7 +66,7 @@ static void setup(struct test *test)
             .read_qp = read, .write_qp = write,
             .input = { .rkey = 1, .size = sizeof(worker->input) },
             .output = { .rkey = 2, .size = sizeof(worker->output) },
-            .done = { .rkey = 3, .size = sizeof(worker->done) },
+            .status = { .rkey = 3, .size = sizeof(worker->status) },
             .read_psn = ROCE_PSN_MASK - i, .write_psn = ROCE_PSN_MASK - 1 - i,
         };
         worker->read = (struct roce_read_responder) {
@@ -67,6 +76,10 @@ static void setup(struct test *test)
         worker->write = (struct roce_responder) {
             .qp = reverse_qp(write), .expected = peers[i].write_psn,
             .resolve = resolve, .target_context = worker,
+        };
+        worker->gather = (struct roce_responder) {
+            .qp = write, .expected = ROCE_PSN_MASK - i,
+            .region = { .address = 0x1000, .rkey = 4, .size = WINDOW },
         };
         for (unsigned int j = 0; j < COUNT; ++j)
             worker->input[j] = (i + 1) * (float)j;
@@ -89,20 +102,32 @@ static bool send_packet(void *context, unsigned int peer, const struct roce_pack
     uint8_t frame[ROCE_MAX_FRAME];
     wire_packet(packet, frame, &decoded);
     if (decoded.opcode == ROCE_READ_REQUEST) {
+        if (test->inc.operation == INC_ALLREDUCE) {
+            assert(test->workers[test->inc.owner].load_seq == test->inc.sequence);
+            test->independent_load |= test->workers[test->inc.owner ^ 1U].load_seq != test->inc.sequence;
+        }
         ++test->read_requests;
         assert(!roce_read_responder_receive(&worker->read, &decoded, &feedback));
         return true;
     }
 
     if (test->inc.phase == INC_TRANSFER) {
+        if (test->inc.operation == INC_ALLREDUCE)
+            assert(peer == test->inc.owner);
         ++test->result_writes;
         if (test->workers[0].read.pending || test->workers[1].read.pending)
             test->streamed = true;
     }
+    if (test->inc.phase == INC_GATHER_FORWARD)
+        assert(peer != test->inc.owner && test->gather_started);
     if (roce_responder_receive(&worker->write, &decoded, &feedback)) {
         assert(feedback.syndrome <= ROCE_ACK_NO_CREDIT);
         if (test->drop_ack && peer == 1 && test->inc.phase == INC_TRANSFER) {
             test->drop_ack = false;
+        } else if (test->drop_grant_ack && test->inc.phase == INC_GATHER_GRANT) {
+            test->drop_grant_ack = false;
+        } else if (test->drop_gather_ack && test->inc.phase == INC_GATHER_FORWARD) {
+            test->drop_gather_ack = false;
         } else {
             worker->feedback = feedback;
             worker->pending_feedback = true;
@@ -119,9 +144,89 @@ static void deliver(struct test *test, unsigned int peer, const struct roce_pack
     inc_receive(&test->inc, peer, &decoded, now);
 }
 
+static void check_owner_outputs(const struct test *test)
+{
+    for (unsigned int rank = 0; rank < INC_WORKERS; ++rank) {
+        const struct worker *worker = &test->workers[rank];
+        struct inc_shard shard = inc_get_shard(rank, test->inc.size);
+        uint32_t first = shard.offset / INC_WORD_BYTES;
+        uint32_t end = first + shard.length / INC_WORD_BYTES;
+        for (uint32_t i = 0; i < test->inc.size / INC_WORD_BYTES; ++i) {
+            float expected = i >= first && i < end ? 3 * (float)i : -1;
+            assert(worker->output[i] == expected);
+        }
+    }
+}
+
+static void upload_window(struct test *test, unsigned int rank, uint64_t now)
+{
+    struct worker *worker = &test->workers[rank];
+    uint32_t end = ntohl(worker->status.gather_end);
+    if (end == worker->uploaded_bytes)
+        return;
+    struct inc_shard shard = inc_get_shard(rank, test->inc.size);
+    uint32_t length = end - worker->uploaded_bytes;
+    assert(end > worker->uploaded_bytes && end <= shard.length && length <= WINDOW);
+    assert(!inc_gather_target(&test->inc, rank ^ 1U, length));
+    uint8_t *target = inc_gather_target(&test->inc, rank, length);
+    assert(target);
+    if (!test->gather_started) {
+        check_owner_outputs(test);
+        test->gather_started = true;
+    }
+    memset(target, 0xff, length);
+    worker->gather.buffer = target;
+    struct roce_requester upload;
+    struct roce_qp qp = reverse_qp(worker->gather.qp);
+    struct roce_region inbox = worker->gather.region;
+    assert(roce_requester_init(&upload, &qp, worker->gather.expected, inbox, 7, ROCE_SEND_WINDOW_DEFAULT));
+    upload.total = (length + PMTU - 1) / PMTU;
+    const uint8_t *payload = (const uint8_t *)worker->output + shard.offset + worker->uploaded_bytes;
+    for (uint32_t i = 0; i < upload.total; ++i) {
+        struct roce_packet packet, decoded, feedback;
+        uint8_t frame[ROCE_MAX_FRAME];
+        roce_requester_write_packet(&upload, i, i, payload + i * PMTU,
+                                    inbox.address, inbox.rkey, length, &packet);
+        wire_packet(&packet, frame, &decoded);
+        bool ack = roce_responder_receive(&worker->gather, &decoded, &feedback);
+        roce_requester_sent(&upload, 1, now);
+        if (ack)
+            roce_requester_feedback(&upload, &feedback, now);
+    }
+    assert(upload.acked == upload.total);
+    inc_gather_uploaded(&test->inc);
+    worker->uploaded_bytes = end;
+    ++test->uploads;
+}
+
+static void worker_collective_step(struct test *test, unsigned int rank, uint64_t tick)
+{
+    struct worker *worker = &test->workers[rank];
+    uint32_t seq = test->inc.sequence;
+    if (ntohl(worker->status.ready_seq) == seq && worker->load_seq != seq && (rank || tick > 7)) {
+        struct inc_shard shard = inc_get_shard(rank, test->inc.size);
+        assert(!inc_request_shard(&test->inc, rank, seq, shard.offset, shard.length + INC_WORD_BYTES));
+        assert(inc_request_shard(&test->inc, rank, seq, shard.offset, shard.length));
+        assert(!inc_request_shard(&test->inc, rank, seq, shard.offset, shard.length));
+        worker->load_seq = seq;
+    }
+    upload_window(test, rank, tick * UINT64_C(1000000));
+}
+
 static void run(struct test *test, enum inc_operation op, uint32_t seq, uint32_t count, float *component)
 {
+    if (op == INC_ALLREDUCE) {
+        test->gather_started = false;
+        for (unsigned int rank = 0; rank < INC_WORKERS; ++rank) {
+            struct worker *worker = &test->workers[rank];
+            worker->uploaded_bytes = 0;
+            worker->status.gather_end = 0;
+            for (uint32_t i = 0; i < count; ++i)
+                worker->output[i] = -1;
+        }
+    }
     assert(inc_begin(&test->inc, op, seq, count, (uint8_t *)component, count * INC_WORD_BYTES));
+    assert(!inc_gather_target(&test->inc, 0, PMTU));
     for (uint64_t tick = 1; tick <= 500 && test->inc.phase != INC_COMPLETE; ++tick) {
         uint64_t now = tick * 1000000;
         inc_poll(&test->inc, now, send_packet, test);
@@ -142,11 +247,13 @@ static void run(struct test *test, enum inc_operation op, uint32_t seq, uint32_t
                 worker->read.cursor += (uint32_t)reply.payload_length;
                 worker->read.pending = worker->read.cursor < worker->read.length;
             }
+            if (op == INC_ALLREDUCE)
+                worker_collective_step(test, i, tick);
         }
     }
     assert(test->inc.phase == INC_COMPLETE);
     for (unsigned int i = 0; i < INC_WORKERS; ++i)
-        assert(ntohl(test->workers[i].done) == seq);
+        assert(ntohl(test->workers[i].status.done_seq) == seq);
 }
 
 int main(void)
@@ -169,16 +276,23 @@ int main(void)
         assert(memcmp(test.workers[i].output, component, sizeof(component)) == 0);
     puts("broadcast passed");
 
-    test.drop_read = test.drop_ack = true;
+    test.drop_read = test.drop_ack = test.drop_grant_ack = test.drop_gather_ack = true;
     test.streamed = false;
-    run(&test, INC_ALLREDUCE, 3, COUNT - 1, NULL);
-    assert(test.streamed && !test.drop_read && !test.drop_ack);
-    assert(test.read_requests == 13 && test.result_writes > 28);
-    for (unsigned int i = 0; i < INC_WORKERS; ++i) {
-        for (unsigned int j = 0; j < COUNT - 1; ++j)
+    run(&test, INC_ALLREDUCE, 3, COUNT, NULL);
+    assert(test.streamed && test.independent_load &&
+           !test.drop_read && !test.drop_ack && !test.drop_grant_ack && !test.drop_gather_ack);
+    assert(test.read_requests == 15 && test.uploads == 4);
+    for (unsigned int i = 0; i < INC_WORKERS; ++i)
+        for (unsigned int j = 0; j < COUNT; ++j)
             assert(test.workers[i].output[j] == 3 * (float)j);
-        assert(test.workers[i].output[COUNT - 1] == component[COUNT - 1]);
+    puts("worker-owned reduction loads and separate allgather with retries passed");
+
+    run(&test, INC_ALLREDUCE, 4, 1, NULL);
+    assert(test.read_requests == 17 && test.uploads == 5);
+    for (unsigned int i = 0; i < INC_WORKERS; ++i) {
+        assert(test.workers[i].output[0] == 0);
+        assert(test.workers[i].output[1] == 3);
     }
-    puts("streamed allreduce with loss and retries passed");
+    puts("repeated allreduce with an empty shard passed");
     inc_destroy(&test.inc);
 }

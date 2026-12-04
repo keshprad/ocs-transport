@@ -20,15 +20,18 @@ struct inc_client {
     struct ibv_pd *pd;
     struct ibv_cq *cq;
     struct ibv_mr *regions[INC_REGIONS];
-    struct ibv_mr *ready_mr;
+    struct ibv_mr *command_mr;
     struct ibv_qp *qps[INC_LANES];
     float *input;
     float *output;
-    uint32_t ready[2];
-    uint32_t done;
+    struct inc_command command;
+    struct inc_status status;
     uint32_t sequence;
     uint32_t capacity;
-    struct roce_region mailbox;
+    uint8_t rank;
+    enum inc_operation operation;
+    struct roce_region command_remote;
+    struct roce_region gather_remote;
     int control;
     bool failed;
 };
@@ -157,12 +160,12 @@ static bool allocate(struct inc_client *client, struct inc_endpoint *local)
     client->regions[INC_INPUT] = ibv_reg_mr(client->pd, client->input, bytes, IBV_ACCESS_REMOTE_READ);
     client->regions[INC_OUTPUT] = ibv_reg_mr(client->pd, client->output, bytes,
                                             IBV_ACCESS_REMOTE_WRITE | IBV_ACCESS_LOCAL_WRITE);
-    client->regions[INC_DONE] = ibv_reg_mr(client->pd, &client->done, sizeof(client->done),
-                                          IBV_ACCESS_REMOTE_WRITE | IBV_ACCESS_LOCAL_WRITE);
-    client->ready_mr = ibv_reg_mr(client->pd, client->ready, sizeof(client->ready), 0);
-    if (!client->ready_mr)
+    client->regions[INC_STATUS] = ibv_reg_mr(client->pd, &client->status, sizeof(client->status),
+                                            IBV_ACCESS_REMOTE_WRITE | IBV_ACCESS_LOCAL_WRITE);
+    client->command_mr = ibv_reg_mr(client->pd, &client->command, sizeof(client->command), 0);
+    if (!client->command_mr)
         return false;
-    for (unsigned int i = 0; i < INC_REGIONS; ++i) {
+    for (unsigned int i = INC_INPUT; i <= INC_STATUS; ++i) {
         const struct ibv_mr *mr = client->regions[i];
         if (!mr)
             return false;
@@ -198,6 +201,8 @@ struct inc_client *inc_client_open(const struct inc_client_options *options)
         return NULL;
     client->control = -1;
     client->capacity = options->capacity;
+    client->rank = options->rank;
+    client->operation = options->operation;
     struct inc_endpoint local = {
         .rank = options->rank, .pmtu = options->pmtu, .operation = options->operation,
     };
@@ -210,15 +215,19 @@ struct inc_client *inc_client_open(const struct inc_client_options *options)
     if (client->control < 0 || !inc_send_endpoint(client->control, &local) ||
         !inc_recv_endpoint(client->control, &peer))
         goto fail;
+    uint64_t window = peer.regions[INC_GATHER_INBOX].size;
     if (peer.rank != local.rank || peer.pmtu != local.pmtu || peer.operation != local.operation ||
-        peer.regions[INC_INPUT].size != INC_READY_BYTES) {
+        peer.regions[INC_INPUT].size != sizeof(client->command) ||
+        (client->operation == INC_ALLREDUCE &&
+         (!window || window > UINT32_MAX || window % local.pmtu || window / local.pmtu >= ROCE_PSN_HALF_RANGE))) {
         errno = EPROTO;
         goto fail;
     }
     for (unsigned int lane = 0; lane < INC_LANES; ++lane)
         if (!connect_qp(client->qps[lane], options, &local, &peer, lane))
             goto fail;
-    client->mailbox = peer.regions[INC_INPUT];
+    client->command_remote = peer.regions[INC_INPUT];
+    client->gather_remote = peer.regions[INC_GATHER_INBOX];
     return client;
 fail:
     {
@@ -242,8 +251,8 @@ void inc_client_close(struct inc_client *client)
     for (unsigned int i = 0; i < INC_REGIONS; ++i)
         if (client->regions[i])
             ibv_dereg_mr(client->regions[i]);
-    if (client->ready_mr)
-        ibv_dereg_mr(client->ready_mr);
+    if (client->command_mr)
+        ibv_dereg_mr(client->command_mr);
     if (client->cq)
         ibv_destroy_cq(client->cq);
     if (client->pd)
@@ -267,6 +276,97 @@ float *inc_client_output(struct inc_client *client)
     return client->output;
 }
 
+static uint64_t progress_deadline(void)
+{
+    return roce_now_ns() + ROCE_LAB_TIMEOUT * UINT64_C(1000000000);
+}
+
+static bool wait_progress(struct inc_client *client, uint64_t deadline)
+{
+    if (roce_now_ns() >= deadline) {
+        errno = ETIMEDOUT;
+        return false;
+    }
+    char control;
+    ssize_t count = recv(client->control, &control, 1, MSG_DONTWAIT | MSG_PEEK);
+    if (count >= 0) {
+        errno = count == 0 ? ECONNRESET : EPROTO;
+        return false;
+    }
+    if (errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR)
+        return false;
+    nanosleep(&(struct timespec) { .tv_nsec = 50000 }, NULL);
+    return true;
+}
+
+static bool write_and_wait(struct inc_client *client, const struct ibv_mr *mr,
+                           uint32_t offset, uint32_t length, struct roce_region remote)
+{
+    struct ibv_sge sge = {
+        .addr = (uintptr_t)mr->addr + offset, .length = length, .lkey = mr->lkey,
+    };
+    struct ibv_send_wr wr = {
+        .sg_list = &sge, .num_sge = 1, .opcode = IBV_WR_RDMA_WRITE,
+        .send_flags = IBV_SEND_SIGNALED,
+        .wr.rdma = { .remote_addr = remote.address, .rkey = remote.rkey },
+    };
+    struct ibv_send_wr *bad;
+    int error = ibv_post_send(client->qps[INC_WRITE_LANE], &wr, &bad);
+    if (error) {
+        errno = error;
+        return false;
+    }
+    uint64_t deadline = progress_deadline();
+    do {
+        struct ibv_wc wc;
+        int count = ibv_poll_cq(client->cq, 1, &wc);
+        if (count) {
+            if (count == 1 && wc.status == IBV_WC_SUCCESS && wc.opcode == IBV_WC_RDMA_WRITE)
+                return true;
+            errno = EIO;
+            return false;
+        }
+    } while (wait_progress(client, deadline));
+    return false;
+}
+
+static bool send_command(struct inc_client *client, enum inc_command_kind kind, uint32_t arg0, uint32_t arg1)
+{
+    client->command = (struct inc_command) {
+        .kind = htonl(kind), .sequence = htonl(client->sequence), .arg0 = htonl(arg0), .arg1 = htonl(arg1),
+    };
+    return write_and_wait(client, client->command_mr, 0, sizeof(client->command), client->command_remote);
+}
+
+static bool wait_status(struct inc_client *client, const uint32_t *word, uint32_t expected)
+{
+    uint64_t deadline = progress_deadline();
+    uint32_t wire = htonl(expected);
+    do {
+        if (__atomic_load_n(word, __ATOMIC_ACQUIRE) == wire)
+            return true;
+    } while (wait_progress(client, deadline));
+    return false;
+}
+
+static bool exchange_shard(struct inc_client *client, struct inc_shard shard)
+{
+    if (!wait_status(client, &client->status.ready_seq, client->sequence) ||
+        !send_command(client, INC_COMMAND_REDUCE_LOAD, shard.offset, shard.length))
+        return false;
+
+    uint32_t window = (uint32_t)client->gather_remote.size;
+    for (uint32_t sent = 0; sent < shard.length;) {
+        uint32_t remaining = shard.length - sent;
+        uint32_t length = remaining < window ? remaining : window;
+        if (!wait_status(client, &client->status.gather_end, sent + length) ||
+            !write_and_wait(client, client->regions[INC_OUTPUT], shard.offset + sent, length, client->gather_remote))
+            return false;
+        sent += length;
+    }
+    return true;
+}
+
 bool inc_client_run(struct inc_client *client, uint32_t count)
 {
     if (client->failed || !count || count > client->capacity || client->sequence == UINT32_MAX) {
@@ -274,40 +374,13 @@ bool inc_client_run(struct inc_client *client, uint32_t count)
         return false;
     }
     uint32_t sequence = ++client->sequence;
-    client->ready[0] = htonl(sequence);
-    client->ready[1] = htonl(count);
-    struct ibv_sge sge = {
-        .addr = (uintptr_t)client->ready, .length = sizeof(client->ready), .lkey = client->ready_mr->lkey,
-    };
-    struct ibv_send_wr wr = {
-        .sg_list = &sge, .num_sge = 1, .opcode = IBV_WR_RDMA_WRITE,
-        .send_flags = IBV_SEND_SIGNALED,
-        .wr.rdma = { .remote_addr = client->mailbox.address, .rkey = client->mailbox.rkey },
-    };
-    struct ibv_send_wr *bad;
-    int error = ibv_post_send(client->qps[INC_WRITE_LANE], &wr, &bad);
-    bool acked = false;
-    uint64_t deadline = roce_now_ns() + ROCE_LAB_TIMEOUT * UINT64_C(1000000000);
-    while (!error && roce_now_ns() < deadline) {
-        if (!acked) {
-            struct ibv_wc wc;
-            int n = ibv_poll_cq(client->cq, 1, &wc);
-            if (n < 0 || (n == 1 && (wc.status != IBV_WC_SUCCESS || wc.opcode != IBV_WC_RDMA_WRITE))) {
-                error = EIO;
-                break;
-            }
-            acked = n == 1;
-        }
-        if (acked && __atomic_load_n(&client->done, __ATOMIC_ACQUIRE) == htonl(sequence))
-            return true;
-        char control;
-        if (!recv(client->control, &control, 1, MSG_DONTWAIT | MSG_PEEK)) {
-            error = ECONNRESET;
-            break;
-        }
-        nanosleep(&(struct timespec) { .tv_nsec = 50000 }, NULL);
-    }
+    __atomic_store_n(&client->status.gather_end, 0, __ATOMIC_RELEASE);
+    if (send_command(client, INC_COMMAND_READY, count, 0) &&
+        (client->operation != INC_ALLREDUCE ||
+         exchange_shard(client, inc_get_shard(client->rank, count * INC_WORD_BYTES))) &&
+        wait_status(client, &client->status.done_seq, sequence))
+        return true;
+
     client->failed = true;
-    errno = error ? error : ETIMEDOUT;
     return false;
 }

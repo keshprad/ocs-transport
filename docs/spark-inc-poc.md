@@ -34,10 +34,12 @@ The PoC uses out-of-place buffers so the INC service can stream results into the
 
 ## One allreduce
 
-1. **Ready.** On each worker, the custom algorithm sends `READY(seq, count)` as a plain RDMA WRITE to the INC service's mailbox after the staged input is ready. The service checks that both workers agreed on the count and that the buffers cover it. The workers hold their inputs stable until completion.
-2. **Pull and reduce.** The INC service issues one large RDMA READ per worker per window. Its DPDK loop maps each response packet's sequence number to a tensor byte offset. The service tracks the accepted prefix of each READ. With one active MCR, one sequence and two in-order RC streams, the shorter prefix identifies the bytes for which both contributions have arrived. RC validation prevents retries from contributing twice.
-3. **Stream the result.** As soon as the next offset has both contributions, the INC service sums the payloads and sends the result as part of a multi-packet RDMA WRITE to each worker. It retains sent bytes for retries until both destinations acknowledge them.
-4. **Complete.** After both outputs are acknowledged, the INC service sends `DONE(seq)` to each worker. The baseline is a plain WRITE to a polled completion flag. The optional version is one small `WRITE_WITH_IMM` per worker per allreduce, with one receive preposted before `READY`. After `DONE`, the custom algorithm makes the output available to subsequent work on the caller's CUDA stream.
+1. **Synchronize inputs.** Each worker sends `READY(seq, count)` after it stages its input. Spark4 checks both counts and the registered buffer capacities, then releases the barrier. The workers hold their inputs stable until completion.
+2. **Pull and reduce each shard.** Each worker sends `REDUCE_LOAD(seq, offset, length)` for its assigned shard. Rank 0 owns the extra element for an odd count. Either request can start once the barrier clears and a window is available. Spark4 reserves the window and issues an RDMA READ to each contributor. It pairs the accepted response prefixes by tensor offset and streams the sum to the requesting worker. RC sequence checks prevent retries from contributing twice.
+3. **Allgather from the shard owners.** Once both shards reach their owners, Spark4 grants one upload window at a time. The owner WRITEs the reduced bytes from its output buffer into Spark4's inbox. Spark4 forwards the bytes to the other worker and waits for its ACK before granting the next window. This implements the multicast store over RC RoCEv2 on the ring.
+4. **Complete.** After allgather delivery is acknowledged, Spark4 sends `DONE(seq)` as a plain WRITE to each worker's polled completion word. The adapter copies the assembled result to the GPU on the caller's CUDA stream.
+
+This is the single-switch version of the two-phase algorithm in Klenk §IV.B. Spark4 serializes windows and uses unicast RC transactions for the logical multicast operations. The fused comparison baseline is commit `f19d9186`. [Klenk et al., §IV.B and Fig. 3](https://dl.acm.org/doi/10.1109/ISCA45697.2020.00085)
 
 ## Verification
 
@@ -45,9 +47,9 @@ The shared transport has an RC READ requester with multi-packet responses and re
 
 Use registered host buffers directly for the component tests. For `ld-reduce`, seed both worker inputs and verify the sum produced by the INC service. For broadcast, seed the result on the INC host and verify both worker output buffers. Use these tests to validate a different Spark in the INC role and an L40 host in the worker role.
 
-Run the end-to-end test through `ncclAllReduce` with the registered MSCCL++ algorithm. Verify that **both workers get the correct sum and the INC service emits a result packet before the last READ response arrives**. The [implementation guide](../rocev2-inc-dpdk/README.md) gives the build and launch commands.
+Run the end-to-end test through `ncclAllReduce` with the registered MSCCL++ algorithm. Verify that both workers get the correct sum. The service's streaming message indicates that Spark4 queued a reduced packet on its NIC for transmission to the owner while READ responses were pending. The [implementation guide](../rocev2-inc-dpdk/README.md) gives the build and launch commands.
 
-Keep the READ length tunable. A full **1 GiB READ per worker** is worth testing if the endpoint supports it. Bounded windows cap buffering when one worker gets ahead.
+The configured window bounds the READ length. Each READ covers at most the bytes in one output shard, so a single READ for a 1 GiB two-worker tensor covers up to 512 MiB per worker. Bounded windows cap buffering when one worker gets ahead.
 
 ## Design goal for multiple racks
 
