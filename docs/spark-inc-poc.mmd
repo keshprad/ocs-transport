@@ -1,0 +1,17 @@
+flowchart LR
+    spark1["Spark1 · worker<br/>Input and output MCR bindings"]
+    spark2["Spark2"]
+    spark3["Spark3 · worker<br/>Input and output MCR bindings"]
+
+    subgraph spark4["Spark4 · virtual INC switch and RoCEv2 endpoint"]
+        ops["ld / st<br/>Allreduce = ld-reduce → broadcast"]
+        mcr["MCR bindings<br/>Input and output ranges for both workers"]
+        reduction["Active reduction window<br/>Accepted READ prefix per worker<br/>Sum ready offsets"]
+        ops -->|Region lookup| mcr
+        ops -->|Accumulate contributions| reduction
+    end
+
+    spark1 <-->|Allreduce channel| ops
+    ops <-->|Allreduce channel| spark3
+    spark1 <--> spark2
+    spark2 <--> spark3
