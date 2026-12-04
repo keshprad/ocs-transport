@@ -9,7 +9,7 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
-enum { INC_PROTOCOL = 0x494e4302, ENDPOINT_WORDS = 11 + 5 * INC_REGIONS };
+enum { INC_PROTOCOL = 0x494e4303, ENDPOINT_WORDS = 11 + 5 * INC_REGIONS };
 
 bool inc_parse_ip(const char *arg, uint32_t *ip)
 {
@@ -22,9 +22,7 @@ bool inc_parse_ip(const char *arg, uint32_t *ip)
 
 bool inc_parse_operation(const char *arg, enum inc_operation *op)
 {
-    if (!strcmp(arg, "allreduce"))
-        *op = INC_ALLREDUCE;
-    else if (!strcmp(arg, "ld-reduce"))
+    if (!strcmp(arg, "ld-reduce") || !strcmp(arg, "ld_reduce"))
         *op = INC_LD_REDUCE;
     else if (!strcmp(arg, "broadcast"))
         *op = INC_BROADCAST;

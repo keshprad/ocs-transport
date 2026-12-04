@@ -27,12 +27,12 @@ all: build/inc_service build/inc_component_worker build/test_inc
 check: build/test_inc
 	./build/test_inc
 
-mscclpp: build/inc_nccl_smoke
+mscclpp: build/inc_mscclpp_smoke
 
 build/test_inc: tests/test_inc.c $(CORE) $(CORE_HEADERS) | build
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) -o $@ $(filter %.c,$^)
 
-build/inc_service: inc_service.c inc_fixture.h $(CORE) $(CORE_HEADERS) $(CONTROL) $(CONTROL_HEADERS) \
+build/inc_service: inc_service.c $(CORE) $(CORE_HEADERS) $(CONTROL) $(CONTROL_HEADERS) \
                    $(TRANSPORT)/roce_dpdk_io.c $(TRANSPORT)/roce_dpdk_io.h | build
 	$(CC) $(CPPFLAGS) $(CFLAGS) $$($(PKG_CONFIG) --cflags libdpdk) $(LDFLAGS) \
 	    -o $@ $(filter %.c,$^) $$($(PKG_CONFIG) --libs libdpdk)
@@ -55,8 +55,8 @@ build/roce_rc.o: $(TRANSPORT)/roce_rc.c $(CORE_HEADERS) | build
 build/inc_mscclpp.o: inc_mscclpp.cc inc_mscclpp.hpp $(CLIENT_HEADERS) | build
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(MSCCLPP_CFLAGS) -c $< -o $@
 
-build/inc_nccl_smoke: tests/inc_nccl_smoke.cc tests/worker_args.h inc_fixture.h inc_mscclpp.hpp \
-                      build/inc_mscclpp.o $(CLIENT) $(CLIENT_HEADERS)
+build/inc_mscclpp_smoke: tests/inc_mscclpp_smoke.cc tests/worker_args.h inc_fixture.h inc_mscclpp.hpp \
+                        build/inc_mscclpp.o $(CLIENT) $(CLIENT_HEADERS)
 	$(MPICXX) $(CPPFLAGS) $(CXXFLAGS) $(MSCCLPP_CFLAGS) $(LDFLAGS) -o $@ $(filter %.cc %.o,$^) \
 	    -L$(MSCCLPP_LIB) -L$(CUDA_HOME)/lib64 -lmscclpp_nccl -lmscclpp_collectives -lmscclpp -lcudart $(VERBS_LIBS)
 

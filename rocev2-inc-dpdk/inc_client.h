@@ -26,7 +26,7 @@ struct inc_client *inc_client_open(const struct inc_client_options *options);
 void inc_client_close(struct inc_client *client);
 float *inc_client_input(struct inc_client *client);
 float *inc_client_output(struct inc_client *client);
-bool inc_client_run(struct inc_client *client, uint32_t count);
+bool inc_client_run(struct inc_client *client, uint32_t count, unsigned int root);
 
 #ifdef __cplusplus
 }

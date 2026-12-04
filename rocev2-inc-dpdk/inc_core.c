@@ -116,17 +116,14 @@ static void reset_requester(struct roce_requester *requester, const struct roce_
     requester->total = packets;
 }
 
-static void set_window_length(struct inc_collective *inc)
-{
-    uint32_t remaining = inc->end - inc->offset;
-    inc->length = remaining < inc->window_bytes ? remaining : inc->window_bytes;
-}
-
-static void start_writes(struct inc_collective *inc, unsigned int mask, bool data, uint32_t packets)
+static void start_writes(struct inc_collective *inc, bool data)
 {
     const struct inc_mcr *output = &inc->mcrs[INC_MCR_OUTPUT];
+    uint16_t pmtu = inc->peers[0].write_qp.pmtu;
+    uint32_t packets = data ? packet_count(inc->length, pmtu) : 1;
+    inc->write_mask = data && inc->operation == INC_LD_REDUCE ? 1U << inc->root : ALL_RANKS;
     for (unsigned int i = 0; i < INC_WORKERS; ++i) {
-        if (!(mask & (1U << i)))
+        if (!(inc->write_mask & (1U << i)))
             continue;
         const struct inc_peer *peer = &inc->peers[i];
         struct inc_remote remote = { .region = peer->status, .qp = &peer->write_qp };
@@ -136,100 +133,48 @@ static void start_writes(struct inc_collective *inc, unsigned int mask, bool dat
         }
         reset_requester(&inc->writes[i], remote.qp, peer->write_psn, remote.region, packets);
     }
-    inc->write_mask = mask;
 }
 
-static void start_signal(struct inc_collective *inc, enum inc_phase phase, unsigned int mask,
-                         uint32_t field, uint32_t value)
+static void start_window(struct inc_collective *inc)
 {
-    inc->signal_offset = field;
-    inc->signal_value = htonl(value);
-    inc->phase = phase;
-    start_writes(inc, mask, false, 1);
-}
-
-static void start_reduction_window(struct inc_collective *inc)
-{
-    set_window_length(inc);
-    inc->reduced_packets = 0;
+    uint32_t remaining = inc->size - inc->offset;
+    inc->length = remaining < inc->window_bytes ? remaining : inc->window_bytes;
+    inc->ready_packets = 0;
     uint32_t packets = packet_count(inc->length, inc->peers[0].read_qp.pmtu);
     const struct inc_mcr *input = &inc->mcrs[INC_MCR_INPUT];
-    if (inc->operation != INC_BROADCAST) {
-        for (unsigned int i = 0; i < input->expected_responses; ++i) {
-            unsigned int target = input->target_ids[i];
-            struct inc_remote remote;
-            if (!inc_mcr_resolve(inc, input->start_address + inc->offset, inc->length, target, &remote)) {
-                inc->phase = INC_FAILED;
-                return;
-            }
-            reset_requester(&inc->reads[target], remote.qp, inc->peers[target].read_psn, remote.region, packets);
+    for (unsigned int i = 0; i < input->expected_responses; ++i) {
+        unsigned int target = input->target_ids[i];
+        if (!(inc->read_mask & (1U << target)))
+            continue;
+        struct inc_remote remote;
+        if (!inc_mcr_resolve(inc, input->start_address + inc->offset, inc->length, target, &remote)) {
+            inc->phase = INC_FAILED;
+            return;
         }
-    }
-    unsigned int mask = 0;
-    if (inc->operation == INC_BROADCAST) {
-        memcpy(inc->result, inc->component + inc->offset, inc->length);
-        inc->reduced_packets = packets;
-        mask = ALL_RANKS;
-    } else if (inc->operation == INC_ALLREDUCE) {
-        mask = 1U << inc->owner;
+        reset_requester(&inc->reads[target], remote.qp, inc->peers[target].read_psn, remote.region, packets);
     }
     inc->phase = INC_TRANSFER;
-    start_writes(inc, mask, true, packets);
+    start_writes(inc, true);
 }
 
 bool inc_begin(struct inc_collective *inc, enum inc_operation operation, uint32_t sequence,
-               uint32_t count, uint8_t *component, size_t component_capacity)
+               uint32_t count, unsigned int root)
 {
     if ((inc->phase != INC_IDLE && inc->phase != INC_COMPLETE) || !sequence ||
-        !count || count > UINT32_MAX / INC_WORD_BYTES ||
-        (operation != INC_ALLREDUCE && operation != INC_LD_REDUCE && operation != INC_BROADCAST))
+        !count || count > UINT32_MAX / INC_WORD_BYTES || root >= INC_WORKERS ||
+        (operation != INC_LD_REDUCE && operation != INC_BROADCAST))
         return false;
     uint32_t size = count * INC_WORD_BYTES;
-    if (operation != INC_ALLREDUCE && (!component || component_capacity < size))
-        return false;
-    if ((operation != INC_BROADCAST && size > inc->mcrs[INC_MCR_INPUT].size) ||
-        (operation != INC_LD_REDUCE && size > inc->mcrs[INC_MCR_OUTPUT].size))
+    if (size > inc->mcrs[INC_MCR_INPUT].size || size > inc->mcrs[INC_MCR_OUTPUT].size)
         return false;
     inc->operation = operation;
-    inc->component = component;
-    inc->sequence = sequence;
+    inc->root = root;
+    inc->read_mask = operation == INC_BROADCAST ? 1U << root : ALL_RANKS;
+    inc->notification = htonl(sequence);
     inc->size = size;
     inc->offset = 0;
-    inc->end = size;
-    inc->load_mask = 0;
-    inc->served_mask = 0;
-    if (operation == INC_ALLREDUCE)
-        start_signal(inc, INC_BARRIER, ALL_RANKS, offsetof(struct inc_status, ready_seq), sequence);
-    else
-        start_reduction_window(inc);
+    start_window(inc);
     return inc->phase != INC_FAILED;
-}
-
-bool inc_request_shard(struct inc_collective *inc, unsigned int rank, uint32_t sequence,
-                       uint32_t offset, uint32_t length)
-{
-    if (inc->operation != INC_ALLREDUCE ||
-        (inc->phase != INC_BARRIER && inc->phase != INC_WAIT_LOADS && inc->phase != INC_TRANSFER) ||
-        rank >= INC_WORKERS || sequence != inc->sequence || (inc->load_mask & (1U << rank)))
-        return false;
-    struct inc_shard shard = inc_get_shard(rank, inc->size);
-    if (offset != shard.offset || length != shard.length)
-        return false;
-    inc->load_mask |= 1U << rank;
-    return true;
-}
-
-uint8_t *inc_gather_target(struct inc_collective *inc, unsigned int rank, uint32_t length)
-{
-    bool granted = inc->phase == INC_GATHER_UPLOAD ||
-                   (inc->phase == INC_GATHER_GRANT && inc->writes[inc->owner].sent == 1);
-    return granted && rank == inc->owner && !inc->uploaded && length == inc->length ?
-           inc->result : NULL;
-}
-
-void inc_gather_uploaded(struct inc_collective *inc)
-{
-    inc->uploaded = true;
 }
 
 static void reduce_ready_packets(struct inc_collective *inc)
@@ -243,25 +188,29 @@ static void reduce_ready_packets(struct inc_collective *inc)
     }
     uint32_t pmtu = inc->peers[0].read_qp.pmtu;
     uint32_t end = ready > inc->length / pmtu ? inc->length : ready * pmtu;
-    for (uint32_t offset = inc->reduced_packets * pmtu; offset < end; offset += INC_WORD_BYTES) {
+    for (uint32_t offset = inc->ready_packets * pmtu; offset < end; offset += INC_WORD_BYTES) {
         float left, right;
         memcpy(&left, inc->inputs[0] + offset, sizeof(left));
         memcpy(&right, inc->inputs[1] + offset, sizeof(right));
         float sum = left + right;
         memcpy(inc->result + offset, &sum, sizeof(sum));
     }
-    inc->reduced_packets = ready;
+    inc->ready_packets = ready;
 }
 
 void inc_receive(struct inc_collective *inc, unsigned int peer, const struct roce_packet *packet,
                  uint64_t now)
 {
-    if (inc->phase == INC_TRANSFER && inc->operation != INC_BROADCAST &&
+    if (inc->phase == INC_TRANSFER && (inc->read_mask & (1U << peer)) &&
         packet->qpn == inc->peers[peer].read_qp.local_qpn) {
         struct roce_requester *read = &inc->reads[peer];
+        bool broadcast = inc->operation == INC_BROADCAST;
+        uint8_t *destination = broadcast ? inc->result : inc->inputs[peer];
         uint32_t previous = read->acked;
-        roce_requester_read_response(read, 0, inc->length, inc->inputs[peer], packet, now);
-        if (read->acked != previous)
+        roce_requester_read_response(read, 0, inc->length, destination, packet, now);
+        if (broadcast)
+            inc->ready_packets = read->acked;
+        else if (read->acked != previous)
             reduce_ready_packets(inc);
     } else if (inc->write_mask & (1U << peer)) {
         roce_requester_feedback(&inc->writes[peer], packet, now);
@@ -289,11 +238,11 @@ static bool poll_write(struct inc_collective *inc, unsigned int peer, uint64_t n
                        inc_send_fn send, void *context)
 {
     struct roce_requester *write = &inc->writes[peer];
-    bool data = inc->phase == INC_TRANSFER || inc->phase == INC_GATHER_FORWARD;
-    uint32_t ready = data ? inc->reduced_packets : 1;
+    bool data = inc->phase == INC_TRANSFER;
+    uint32_t ready = data ? inc->ready_packets : 1;
     uint32_t length = data ? inc->length : INC_WORD_BYTES;
-    uint64_t address = write->remote.address + (data ? 0 : inc->signal_offset);
-    const uint8_t *payload = data ? inc->result : (const uint8_t *)&inc->signal_value;
+    uint64_t address = write->remote.address;
+    const uint8_t *payload = data ? inc->result : (const uint8_t *)&inc->notification;
     roce_requester_poll_timer(write, now, retry_timeout_ns);
     if (write->failure)
         return false;
@@ -328,128 +277,37 @@ static void retire_writes(struct inc_collective *inc)
     inc->write_mask = 0;
 }
 
-static void start_done(struct inc_collective *inc)
+static void finish_window(struct inc_collective *inc)
 {
-    start_signal(inc, INC_NOTIFY, ALL_RANKS, offsetof(struct inc_status, done_seq), inc->sequence);
-}
-
-static void select_shard(struct inc_collective *inc, unsigned int owner)
-{
-    struct inc_shard shard = inc_get_shard(owner, inc->size);
-    inc->owner = owner;
-    inc->offset = shard.offset;
-    inc->end = shard.offset + shard.length;
-}
-
-static void grant_gather_window(struct inc_collective *inc)
-{
-    set_window_length(inc);
-    inc->uploaded = false;
-    uint32_t shard_base = inc_get_shard(inc->owner, inc->size).offset;
-    start_signal(inc, INC_GATHER_GRANT, 1U << inc->owner, offsetof(struct inc_status, gather_end),
-                 inc->offset + inc->length - shard_base);
-}
-
-static void finish_reduction_window(struct inc_collective *inc)
-{
-    if (inc->operation != INC_BROADCAST)
-        for (unsigned int i = 0; i < INC_WORKERS; ++i)
+    for (unsigned int i = 0; i < INC_WORKERS; ++i)
+        if (inc->read_mask & (1U << i))
             inc->peers[i].read_psn = (inc->peers[i].read_psn + inc->reads[i].total) & ROCE_PSN_MASK;
-    if (inc->operation == INC_LD_REDUCE)
-        memcpy(inc->component + inc->offset, inc->result, inc->length);
     inc->offset += inc->length;
-    if (inc->offset < inc->end) {
-        start_reduction_window(inc);
+    if (inc->offset < inc->size) {
+        start_window(inc);
         return;
     }
-    if (inc->operation != INC_ALLREDUCE) {
-        start_done(inc);
-    } else {
-        inc->served_mask |= 1U << inc->owner;
-        inc->phase = INC_WAIT_LOADS;
-    }
-}
-
-static void finish_gather_window(struct inc_collective *inc)
-{
-    inc->offset += inc->length;
-    if (inc->offset == inc->end) {
-        if (inc->owner == 1 || inc->end == inc->size) {
-            start_done(inc);
-            return;
-        }
-        select_shard(inc, 1);
-    }
-    grant_gather_window(inc);
-}
-
-static void schedule_load(struct inc_collective *inc)
-{
-    unsigned int pending = inc->load_mask & ~inc->served_mask;
-    if (pending) {
-        select_shard(inc, pending & 1U ? 0 : 1);
-        if (inc->offset < inc->end)
-            start_reduction_window(inc);
-        else
-            inc->served_mask |= 1U << inc->owner;
-    } else if (inc->served_mask == ALL_RANKS) {
-        select_shard(inc, 0);
-        grant_gather_window(inc);
-    }
-}
-
-static void progress(struct inc_collective *inc)
-{
-    if (!writes_finished(inc))
-        return;
-    switch (inc->phase) {
-    case INC_BARRIER:
-        retire_writes(inc);
-        inc->phase = INC_WAIT_LOADS;
-        break;
-    case INC_WAIT_LOADS:
-        schedule_load(inc);
-        break;
-    case INC_TRANSFER:
-        if (inc->reduced_packets == packet_count(inc->length, inc->peers[0].read_qp.pmtu)) {
-            retire_writes(inc);
-            finish_reduction_window(inc);
-        }
-        break;
-    case INC_GATHER_GRANT:
-        retire_writes(inc);
-        inc->phase = INC_GATHER_UPLOAD;
-        break;
-    case INC_GATHER_UPLOAD:
-        if (inc->uploaded) {
-            inc->reduced_packets = packet_count(inc->length, inc->peers[0].read_qp.pmtu);
-            inc->phase = INC_GATHER_FORWARD;
-            start_writes(inc, ALL_RANKS ^ (1U << inc->owner), true, inc->reduced_packets);
-        }
-        break;
-    case INC_GATHER_FORWARD:
-        retire_writes(inc);
-        finish_gather_window(inc);
-        break;
-    case INC_NOTIFY:
-        retire_writes(inc);
-        inc->phase = INC_COMPLETE;
-        break;
-    default:
-        break;
-    }
+    inc->phase = INC_NOTIFY;
+    start_writes(inc, false);
 }
 
 void inc_poll(struct inc_collective *inc, uint64_t now, inc_send_fn send, void *context)
 {
-    if (inc->phase == INC_FAILED)
+    if (inc->phase != INC_TRANSFER && inc->phase != INC_NOTIFY)
         return;
     for (unsigned int i = 0; i < INC_WORKERS; ++i) {
-        if ((inc->phase == INC_TRANSFER && inc->operation != INC_BROADCAST && !poll_read(inc, i, now, send, context)) ||
-            ((inc->write_mask & (1U << i)) && !poll_write(inc, i, now, send, context))) {
+        unsigned int rank = 1U << i;
+        if ((inc->phase == INC_TRANSFER && (inc->read_mask & rank) && !poll_read(inc, i, now, send, context)) ||
+            ((inc->write_mask & rank) && !poll_write(inc, i, now, send, context))) {
             inc->phase = INC_FAILED;
             return;
         }
     }
-    progress(inc);
+    if (!writes_finished(inc))
+        return;
+    retire_writes(inc);
+    if (inc->phase == INC_TRANSFER)
+        finish_window(inc);
+    else
+        inc->phase = INC_COMPLETE;
 }

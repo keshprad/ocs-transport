@@ -1,10 +1,13 @@
 # RoCEv2 DPDK in-network compute PoC
 
-Two native verbs workers use a DPDK service as a virtual switch for the pull allreduce in Klenk §IV.B. After an input-ready barrier, each worker requests its own shard with `REDUCE_LOAD`. The service reads the shard from both inputs, reduces it, and streams the result to its owner. The owners then upload their reduced bytes in a separate allgather. The service forwards each upload to the other worker and writes `DONE` after both outputs are complete.
+Two native verbs workers use a DPDK service as a virtual switch for two independent FP32 operations. Both workers send `READY(seq, count, root)` after staging their inputs and preparing their output buffers. The service starts the selected operation once both requests agree.
+
+- **`ld-reduce`.** The service READs both registered inputs, sums matching spans, and streams the result to the root's output.
+- **`broadcast`.** The service READs the root's registered input and streams the same bytes into both workers' outputs.
+
+The service works in windows. It waits for the result WRITE acknowledgments before reusing the scratch buffers, then writes `DONE(seq)` to both workers after the final window.
 
 Spark4 creates separate input and output multicast regions (MCRs) at bootstrap. Each entry records its ID, logical start address, size, target ranks, and expected pull responses. Each range fits the smallest registered buffer for that range. Spark4 resolves a logical address and target rank to its registered address, remote key, and QP before sending a data READ or WRITE. The input MCR expects two responses. The output MCR is used for WRITEs, whose acknowledgments are tracked by their QPs.
-
-The service uses ordinary RC RoCEv2 READs and WRITEs to implement the logical reduction load and multicast store. It serializes shard windows and grants each upload only after it can reuse the scratch buffer. Compare with commit `f19d9186` for the earlier fused delivery baseline.
 
 ## Build and verify
 
@@ -13,7 +16,7 @@ make -C rocev2-inc-dpdk check
 make -C rocev2-inc-dpdk all
 ```
 
-`check` builds with a C compiler and runs standalone `ld-reduce`, broadcast, and two-phase allreduce tests with the shared RC requester, responder, and wire codec. The allreduce test checks owner-only output before allgather and verifies that forwarding uses the bytes the owner uploads. It covers packet and ACK loss, PSN wraparound, an uneven split, and a one-element input. To build the service and the hardware component worker, make `libdpdk` and `libibverbs` available through `pkg-config`.
+`check` builds with a C compiler and tests both operations with the shared RC requester, responder, and wire codec. It verifies either root, streaming before the final READ response, packet and ACK loss, PSN wraparound, and short and partial final windows. To build the service and the hardware component worker, make `libdpdk` and `libibverbs` available through `pkg-config`.
 
 ## Run the hardware component tests
 
@@ -30,13 +33,13 @@ MODE=ld-reduce
 ```
 
 ```sh
-# Each worker, with RANK set to 0 or 1
+# Each worker, with RANK set to 0 or 1 and the same ROOT on both
 MODE=ld-reduce
-./build/inc_component_worker "$MODE" "$RANK" "$VERBS_DEVICE" "$VERBS_PORT" "$GID_INDEX" \
+./build/inc_component_worker "$MODE" "$RANK" "$ROOT" "$VERBS_DEVICE" "$VERBS_PORT" "$GID_INDEX" \
   "$WORKER_DATA_IP" "$CONTROL_IP" "$TCP_PORT" "$PMTU" 262147 2
 ```
 
-For `ld-reduce`, the service checks the reduced data after the READs and each worker checks that its output remains at the sentinel value. Repeat the commands with `MODE=broadcast` to check that both workers receive the pattern seeded by the service. The service handles repeated operations for the same two ranks and exits once both workers disconnect. Restart it between modes.
+For `ld-reduce`, the root checks the sum and the other rank checks its output sentinel. Repeat the commands with `MODE=broadcast` to check that both workers receive the root's input. The service exits after both workers disconnect. Restart it between modes and use matching worker and service binaries for bootstrap protocol v3.
 
 The [four-Spark hardware runs](../rocev2-dpdk/results/ring/2026-11-30/full-duplex-four-spark-hardware/results.json) used these links at RoCE PMTU 1024. Provision the corresponding test addresses and confirm the live GID indices before launch.
 
@@ -45,7 +48,7 @@ The [four-Spark hardware runs](../rocev2-dpdk/results/ring/2026-11-30/full-duple
 | 0 | Spark1 `enp1s0f0np0`, `198.18.125.18/30` | `enP2p1s0f1np1`, `198.18.125.17/30` | `0002:01:00.1` |
 | 1 | Spark3 `enP2p1s0f1np1`, `198.18.125.37/30` | `enp1s0f0np0`, `198.18.125.38/30` | `0000:01:00.0` |
 
-## Run `ncclAllReduce` through MSCCL++
+## Run the MSCCL++ primitive tests
 
 Build MSCCL++ with its CUDA and NCCL interfaces and make its shared libraries available at runtime. The adapter builds against MSCCL++ revision `2204e65434af1ed5f2a628c213e9bc471bb61800`. Build the smoke program on the worker machines with CUDA and MPI installed.
 
@@ -54,16 +57,14 @@ make -C rocev2-inc-dpdk mscclpp MSCCLPP_PREFIX="$MSCCLPP_PREFIX"
 export LD_LIBRARY_PATH="$MSCCLPP_PREFIX/lib:${LD_LIBRARY_PATH:-}"
 ```
 
-Start the service with `MODE=allreduce`. Use matching worker and service binaries for bootstrap protocol v2. Launch `inc_nccl_smoke` with two MPI ranks, one per worker host. Pass the local device, port, GID, and data IP to each rank. When the workers use different settings, give each rank its own argument list.
+Start the service with `MODE=ld-reduce` and launch the test with the same mode and root on both ranks. The test invokes the custom MSCCL++ `NativeAlgorithm` directly for `ld-reduce`. The pinned NCCL interface delegates `ncclReduce` to its fallback library.
 
 ```sh
 mpirun -x LD_LIBRARY_PATH \
-  -np 1 --host "$WORKER0" /path/to/inc_nccl_smoke "$VERBS0" "$PORT0" "$GID0" "$DATA0" "$CONTROL_IP" "$TCP_PORT" "$PMTU" 524291 2 \
-  : -np 1 --host "$WORKER1" /path/to/inc_nccl_smoke "$VERBS1" "$PORT1" "$GID1" "$DATA1" "$CONTROL_IP" "$TCP_PORT" "$PMTU" 524291 2
+  -np 1 --host "$WORKER0" /path/to/inc_mscclpp_smoke "$MODE" "$ROOT" "$VERBS0" "$PORT0" "$GID0" "$DATA0" "$CONTROL_IP" "$TCP_PORT" "$PMTU" 262147 2 \
+  : -np 1 --host "$WORKER1" /path/to/inc_mscclpp_smoke "$MODE" "$ROOT" "$VERBS1" "$PORT1" "$GID1" "$DATA1" "$CONTROL_IP" "$TCP_PORT" "$PMTU" 262147 2
 ```
 
-Verify that both workers report the correct result and the service reports two completed collectives. With a multi-packet window, look for the service's streaming message.
-
-Applications register `inc_register_mscclpp` before creating the PoC communicator, then call `ncclAllReduce` with distinct FP32 input and output GPU buffers and `ncclSum`. The selector targets a dedicated process per rank with one two-host communicator. The adapter stages both directions on the caller's stream and waits for completion on the calling thread. Run outside CUDA Graph capture. Each worker allocates two full-size host staging buffers. The INC host uses three scratch buffers of `WINDOW_BYTES` each while allreduce is running.
+Verify that both ranks pass and the service reports two completed `ld-reduce` operations. Restart the service with `MODE=broadcast` and rerun the MPI command with that mode. The broadcast test registers the custom algorithm before `ncclCommInitRank` and calls `ncclBroadcast`. Verify that both ranks pass and the service reports two completed broadcasts. The adapter stages GPU data through registered host memory on the caller's stream. Run these tests outside CUDA Graph capture.
 
 See [the PoC design](../docs/spark-inc-poc.md) for the multi-rack design goal.

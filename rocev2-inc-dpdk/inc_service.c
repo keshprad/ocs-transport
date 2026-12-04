@@ -1,5 +1,4 @@
 #include "inc_control.h"
-#include "inc_fixture.h"
 #include "roce_dpdk_io.h"
 #include "roce_lab.h"
 
@@ -17,18 +16,15 @@
 #include <unistd.h>
 
 enum { RX_BURST = 32, TX_BURST = 32 };
-enum { GATHER_INBOX_ADDRESS = 0x1000 };
-enum write_target { WRITE_COMMAND, WRITE_GATHER };
 
 struct service_peer {
     struct inc_endpoint local;
     struct roce_responder write_rx;
-    struct inc_collective *collective;
     struct rte_flow *flow;
-    struct inc_command command;
+    struct inc_ready ready;
     uint32_t ready_seq;
     uint32_t ready_count;
-    enum write_target write_target;
+    unsigned int ready_root;
     uint16_t port;
     int control;
     bool finished;
@@ -39,7 +35,6 @@ struct service_port {
     uint16_t queued;
     bool open;
     struct rte_mbuf *tx[TX_BURST];
-    bool result_packet[TX_BURST];
 };
 
 struct service {
@@ -47,11 +42,8 @@ struct service {
     struct service_port ports[INC_WORKERS];
     struct rte_mempool *pool;
     struct inc_collective inc;
-    float *component;
-    size_t component_capacity;
     uint32_t sequence;
     uint32_t active_count;
-    bool streamed;
 };
 
 static volatile sig_atomic_t stopping;
@@ -139,16 +131,8 @@ static uint8_t *resolve_worker_write(void *context, uint32_t rkey, uint64_t addr
 {
     struct service_peer *peer = context;
     struct roce_region mailbox = peer->local.regions[INC_INPUT];
-    if (address == mailbox.address && rkey == mailbox.rkey && length == mailbox.size) {
-        peer->write_target = WRITE_COMMAND;
-        return (uint8_t *)&peer->command;
-    }
-
-    struct roce_region inbox = peer->local.regions[INC_GATHER_INBOX];
-    if (address != inbox.address || rkey != inbox.rkey || length > inbox.size)
-        return NULL;
-    peer->write_target = WRITE_GATHER;
-    return inc_gather_target(peer->collective, peer->local.rank, length);
+    return address == mailbox.address && rkey == mailbox.rkey && length == mailbox.size ?
+           (uint8_t *)&peer->ready : NULL;
 }
 
 static bool bootstrap(struct service *service, int listener, uint32_t window_bytes)
@@ -188,12 +172,10 @@ static bool bootstrap(struct service *service, int listener, uint32_t window_byt
             local->psn[lane] &= ROCE_PSN_MASK;
             local->qpn[lane] = 0xa00000 + i * INC_LANES + lane;
         }
-        struct roce_region mailbox = { .address = 0, .size = sizeof(peer->command) };
-        struct roce_region inbox = { .address = GATHER_INBOX_ADDRESS, .size = window_bytes };
-        if (!roce_lab_random(&mailbox.rkey) || !roce_lab_random(&inbox.rkey))
+        struct roce_region mailbox = { .address = 0, .size = sizeof(peer->ready) };
+        if (!roce_lab_random(&mailbox.rkey))
             return false;
         local->regions[INC_INPUT] = mailbox;
-        local->regions[INC_GATHER_INBOX] = inbox;
         bindings[INC_MCR_INPUT][i] = worker->regions[INC_INPUT];
         bindings[INC_MCR_OUTPUT][i] = worker->regions[INC_OUTPUT];
         peers[i] = (struct inc_peer) {
@@ -201,7 +183,6 @@ static bool bootstrap(struct service *service, int listener, uint32_t window_byt
             .read_psn = local->psn[INC_READ_LANE], .write_psn = local->psn[INC_WRITE_LANE],
             .status = worker->regions[INC_STATUS],
         };
-        peer->collective = &service->inc;
         peer->write_rx = (struct roce_responder) {
             .qp = peers[i].write_qp, .resolve = resolve_worker_write, .target_context = peer,
             .expected = worker->psn[INC_WRITE_LANE],
@@ -228,19 +209,13 @@ static bool bootstrap(struct service *service, int listener, uint32_t window_byt
     return true;
 }
 
-static void flush_tx(struct service *service, struct service_port *port)
+static void flush_tx(struct service_port *port)
 {
     if (!port->queued)
         return;
     uint16_t sent = rte_eth_tx_burst(port->id, 0, port->tx, port->queued);
-    if (service->inc.phase == INC_TRANSFER && service->inc.operation == INC_ALLREDUCE &&
-        service->inc.reduced_packets < service->inc.reads[0].total) {
-        for (uint16_t i = 0; i < sent; ++i)
-            service->streamed |= port->result_packet[i];
-    }
     port->queued -= sent;
     memmove(port->tx, port->tx + sent, port->queued * sizeof(*port->tx));
-    memmove(port->result_packet, port->result_packet + sent, port->queued * sizeof(*port->result_packet));
 }
 
 static bool send_packet(void *context, unsigned int rank, const struct roce_packet *packet)
@@ -249,7 +224,7 @@ static bool send_packet(void *context, unsigned int rank, const struct roce_pack
     unsigned int index = service->peers[rank].port == service->ports[0].id ? 0 : 1;
     struct service_port *port = &service->ports[index];
     if (port->queued == TX_BURST)
-        flush_tx(service, port);
+        flush_tx(port);
     if (port->queued == TX_BURST)
         return false;
     struct rte_mbuf *mbuf = rte_pktmbuf_alloc(service->pool);
@@ -260,29 +235,24 @@ static bool send_packet(void *context, unsigned int rank, const struct roce_pack
         rte_pktmbuf_free(mbuf);
         return false;
     }
-    port->result_packet[port->queued] = service->inc.phase == INC_TRANSFER &&
-                                      packet->opcode >= ROCE_WRITE_FIRST && packet->opcode <= ROCE_WRITE_ONLY;
     port->tx[port->queued++] = mbuf;
     return true;
 }
 
-static bool accept_command(struct service *service, struct service_peer *peer)
+static bool accept_ready(struct service *service, struct service_peer *peer)
 {
-    uint32_t kind = ntohl(peer->command.kind);
-    uint32_t seq = ntohl(peer->command.sequence);
-    uint32_t arg0 = ntohl(peer->command.arg0);
-    uint32_t arg1 = ntohl(peer->command.arg1);
-
-    if (kind == INC_COMMAND_REDUCE_LOAD)
-        return inc_request_shard(&service->inc, peer->local.rank, seq, arg0, arg1);
-    if (kind != INC_COMMAND_READY || !seq || seq - 1 != service->sequence ||
-        seq - 1 != peer->ready_seq || !arg0 || arg1)
+    uint32_t seq = ntohl(peer->ready.sequence);
+    uint32_t count = ntohl(peer->ready.count);
+    uint32_t root = ntohl(peer->ready.root);
+    if (!seq || seq - 1 != service->sequence || seq - 1 != peer->ready_seq ||
+        !count || count > UINT32_MAX / INC_WORD_BYTES || root >= INC_WORKERS)
         return false;
     enum inc_phase phase = service->inc.phase;
     if (phase != INC_IDLE && phase != INC_COMPLETE && phase != INC_NOTIFY)
         return false;
     peer->ready_seq = seq;
-    peer->ready_count = arg0;
+    peer->ready_count = count;
+    peer->ready_root = root;
     return true;
 }
 
@@ -293,14 +263,7 @@ static bool receive_write(struct service *service, struct service_peer *peer, co
     struct roce_packet ack;
     if (roce_responder_receive(responder, packet, &ack))
         send_packet(service, peer->local.rank, &ack);
-    if (responder->failed)
-        return false;
-    if (responder->msn != msn) {
-        if (peer->write_target == WRITE_COMMAND)
-            return accept_command(service, peer);
-        inc_gather_uploaded(&service->inc);
-    }
-    return true;
+    return !responder->failed && (responder->msn == msn || accept_ready(service, peer));
 }
 
 static bool receive(struct service *service, uint16_t port, const struct roce_packet *packet, uint64_t now)
@@ -338,24 +301,6 @@ static bool drive_port(struct service *service, struct service_port *port, uint6
     return valid;
 }
 
-static bool prepare_component(struct service *service, enum inc_operation op, uint32_t count)
-{
-    if (op == INC_ALLREDUCE)
-        return true;
-    size_t bytes = count * (size_t)INC_WORD_BYTES;
-    if (bytes > service->component_capacity) {
-        float *buffer = realloc(service->component, bytes);
-        if (!buffer)
-            return false;
-        service->component = buffer;
-        service->component_capacity = bytes;
-    }
-    if (op == INC_BROADCAST)
-        for (uint32_t i = 0; i < count; ++i)
-            service->component[i] = inc_fixture_broadcast(i);
-    return true;
-}
-
 static bool start_ready_collective(struct service *service)
 {
     if (service->sequence == UINT32_MAX)
@@ -368,26 +313,12 @@ static bool start_ready_collective(struct service *service)
                !(second->ready_seq == seq && first->finished);
     uint32_t count = first->ready_count;
     enum inc_operation op = first->local.operation;
-    if (first->finished || second->finished || count > UINT32_MAX / INC_WORD_BYTES ||
-        count != second->ready_count ||
-        count * (uint64_t)INC_WORD_BYTES > service->inc.mcrs[INC_MCR_INPUT].size ||
-        !prepare_component(service, op, count) ||
-        !inc_begin(&service->inc, op, seq, count, (uint8_t *)service->component, service->component_capacity))
+    if (first->finished || second->finished || count != second->ready_count ||
+        first->ready_root != second->ready_root ||
+        !inc_begin(&service->inc, op, seq, count, first->ready_root))
         return false;
     service->sequence = seq;
     service->active_count = count;
-    service->streamed = false;
-    return true;
-}
-
-static bool verify_reduction(const struct service *service)
-{
-    for (uint32_t i = 0; i < service->active_count; ++i) {
-        if (service->component[i] != inc_fixture_input(0, i) + inc_fixture_input(1, i)) {
-            fprintf(stderr, "ld-reduce mismatch at element %u\n", i);
-            return false;
-        }
-    }
     return true;
 }
 
@@ -432,7 +363,7 @@ static bool run(struct service *service)
         for (unsigned int i = 0; i < INC_WORKERS; ++i) {
             struct service_port *port = &service->ports[i];
             if (port->open && !drive_port(service, port, now)) {
-                flush_tx(service, port);
+                flush_tx(port);
                 return false;
             }
         }
@@ -446,17 +377,15 @@ static bool run(struct service *service)
             fprintf(stderr, "Collective %u failed in RC transport\n", service->sequence);
             return false;
         }
-        if (previous == INC_TRANSFER && service->inc.phase == INC_NOTIFY &&
-            service->inc.operation == INC_LD_REDUCE && !verify_reduction(service))
-            return false;
         if (previous == INC_NOTIFY && service->inc.phase == INC_COMPLETE) {
-            printf("Collective %u completed (%u FP32 elements%s)\n", service->sequence,
-                   service->active_count, service->streamed ? ", NIC accepted result while READ responses were pending" : "");
+            printf("%s %u completed (%u FP32 elements, root %u)\n",
+                   service->inc.operation == INC_LD_REDUCE ? "ld-reduce" : "broadcast",
+                   service->sequence, service->active_count, service->inc.root);
             fflush(stdout);
         }
         for (unsigned int i = 0; i < INC_WORKERS; ++i)
             if (service->ports[i].open)
-                flush_tx(service, &service->ports[i]);
+                flush_tx(&service->ports[i]);
         if (now >= check_control) {
             int status = read_session_status(service);
             if (status < 0)
@@ -487,7 +416,6 @@ static void cleanup(struct service *service)
     }
     if (service->pool)
         rte_mempool_free(service->pool);
-    free(service->component);
     inc_destroy(&service->inc);
 }
 
@@ -495,7 +423,7 @@ static void usage(const char *program)
 {
     fprintf(stderr, "Usage: %s EAL_OPTIONS -- MODE CONTROL_IP TCP_PORT PMTU WINDOW_BYTES "
                     "RANK0_PORT RANK0_DATA_IP RANK1_PORT RANK1_DATA_IP\n"
-                    "MODE is ld-reduce, broadcast, or allreduce. Ports are DPDK port IDs.\n", program);
+                    "MODE is ld-reduce or broadcast. Ports are DPDK port IDs.\n", program);
 }
 
 int main(int argc, char **argv)
