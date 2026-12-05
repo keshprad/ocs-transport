@@ -1,7 +1,7 @@
 #ifndef INC_CLIENT_H
 #define INC_CLIENT_H
 
-#include "inc_core.h"
+#include "inc_protocol.h"
 
 #ifdef __cplusplus
 extern "C" {

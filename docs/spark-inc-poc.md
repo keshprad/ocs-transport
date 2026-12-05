@@ -14,14 +14,13 @@ The collective uses the two links adjacent to Spark4. Test direct worker-to-work
 
 ## Implementation layout
 
-Put the INC service, worker client, and MSCCL++ adapter in `rocev2-inc-dpdk/`.
-
-- **INC service.** Run a DPDK process on any Spark with configured DPDK Ethernet ports. The process owns the MCR bindings, reduction state, `READY` and `DONE` handling, and result scheduling. Assign READ and WRITE roles per queue pair so both can progress in the same service.
-- **Worker client.** Run the client on an application host with native `libibverbs` and hardware RC RoCEv2. Select the local RDMA device and INC endpoint at launch. Register host buffers so the NIC can answer READs and accept WRITEs. On an L40 worker host in the rack design, the ConnectX-6 NIC handles RoCEv2. The MSCCL++ tests call the same client through an adapter that stages GPU buffers on the caller's CUDA stream. [ConnectX-6 Ethernet adapter](https://networking-docs.nvidia.com/connectx6enhw/introduction)
+- **INC service.** [`rocev2-inc-dpdk/service/`](../rocev2-inc-dpdk/service/) builds `inc_service`. Run it on any Spark with configured DPDK Ethernet ports. The process owns the MCR bindings, reduction state, `READY` and `DONE` handling, and result scheduling. Assign READ and WRITE roles per queue pair so both can progress in the same service.
+- **Application side.** [`rocev2-inc-dpdk/application/`](../rocev2-inc-dpdk/application/) contains the native `libibverbs` client and the MSCCL++ adapter. Select the local RDMA device and INC endpoint at launch. The client registers host buffers so the NIC can answer READs and accept WRITEs. On an L40 worker host in the rack design, the ConnectX-6 NIC handles RoCEv2. The adapter stages GPU buffers on the caller's CUDA stream. [ConnectX-6 Ethernet adapter](https://networking-docs.nvidia.com/connectx6enhw/introduction)
+- **Shared protocol.** [`rocev2-inc-dpdk/protocol/`](../rocev2-inc-dpdk/protocol/) contains TCP bootstrap and the group, READY, and DONE wire definitions used by both builds.
 
 Reuse the wire codec, reliable connection state, and DPDK I/O helpers from `rocev2-dpdk/`. Build the INC service as a separate executable that links the shared transport code. [RoCEv2 transport](../rocev2-dpdk/README.md)
 
-Keep the transport tests and benchmark archives in `rocev2-dpdk/`. The native verbs, packet, and MSCCL++ tests for the INC primitives live in `rocev2-inc-dpdk/`. [Transport tests](../rocev2-dpdk/README.md#build-and-verify) · [Transport results](../rocev2-dpdk/results/)
+The service directory contains the INC packet tests. The application directory contains the native verbs and MSCCL++ smoke tests. Transport tests and benchmark archives live in `rocev2-dpdk/`. [Transport tests](../rocev2-dpdk/README.md#build-and-verify) · [Transport results](../rocev2-dpdk/results/)
 
 ## Setup
 
@@ -41,7 +40,7 @@ Separate input and output buffers let the INC service stream results while outst
 
 The shared transport has an RC READ requester with multi-packet responses and retries. The INC service feeds each accepted READ payload into the reducer and sends result WRITEs as contiguous output becomes ready. [RDMA READ support](../rocev2-dpdk/README.md#rdma-read)
 
-For `ld-reduce`, verify the sum at the root and the sentinel at the other worker. For broadcast, verify that both outputs equal the root's input. Run both tests with native verbs and with the MSCCL++ adapter. The NCCL smoke test uses the patched MSCCL++ runtime and calls `ncclCommInitRank`, `ncclReduce`, and `ncclBroadcast`. The service logs confirm that each operation was offloaded. [Implementation guide](../rocev2-inc-dpdk/README.md)
+For `ld-reduce`, verify the sum at the root and the sentinel at the other worker. For broadcast, verify that both outputs equal the root's input. Run both tests with native verbs and with the MSCCL++ adapter. The NCCL smoke test calls `ncclCommInitRank`, `ncclReduce`, and `ncclBroadcast` with stock MSCCL++ and one INC preload library. Run both call orders and check the service logs to confirm offload on the same communicator. [Implementation guide](../rocev2-inc-dpdk/README.md)
 
 The 1 MiB window bounds each READ. For an N-rank reduction, the service reserves N input windows and one result window. A broadcast uses one shared window.
 

@@ -1,7 +1,8 @@
 #ifndef INC_CONTROL_H
 #define INC_CONTROL_H
 
-#include "inc_core.h"
+#include "inc_protocol.h"
+#include "roce_rc.h"
 
 enum inc_lane { INC_READ_LANE, INC_WRITE_LANE, INC_LANES };
 enum inc_binding { INC_INPUT, INC_OUTPUT, INC_STATUS, INC_REGIONS };

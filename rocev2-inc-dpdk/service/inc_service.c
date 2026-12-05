@@ -1,4 +1,5 @@
 #include "inc_control.h"
+#include "inc_core.h"
 #include "roce_dpdk_io.h"
 #include "roce_lab.h"
 

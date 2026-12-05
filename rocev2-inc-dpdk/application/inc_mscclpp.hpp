@@ -16,7 +16,9 @@ namespace inc {
 
 class Session {
 public:
-    static ncclResult_t create(Bootstrap& bootstrap, const ncclUniqueId& id, std::unique_ptr<Session>& session);
+    static ncclResult_t create(Bootstrap& bootstrap, const ncclUniqueId& id, std::shared_ptr<Session>& session);
+
+    size_t capacity_bytes() const { return options_.capacity * sizeof(float); }
 
     std::optional<ncclResult_t> run(inc_operation operation, const void* input, void* output,
                                     size_t count, ncclDataType_t datatype, ncclRedOp_t redop,

@@ -5,23 +5,11 @@
 extern "C" {
 #endif
 
+#include "inc_protocol.h"
 #include "roce_rc.h"
 
-enum { INC_WORD_BYTES = 4, INC_WINDOW_BYTES = 1024 * 1024, INC_GROUP_ID_BYTES = 128 };
-
-struct inc_group_id {
-    uint8_t bytes[INC_GROUP_ID_BYTES];
-};
-
-enum inc_operation { INC_LD_REDUCE, INC_BROADCAST };
+enum { INC_WINDOW_BYTES = 1024 * 1024 };
 enum inc_phase { INC_IDLE, INC_TRANSFER, INC_NOTIFY, INC_COMPLETE, INC_FAILED };
-
-struct inc_ready {
-    uint32_t sequence;
-    uint32_t operation;
-    uint32_t count;
-    uint32_t root;
-};
 
 struct inc_command {
     uint32_t sequence;
@@ -34,10 +22,6 @@ struct inc_round {
     struct inc_command pending;
     uint32_t sequence;
     uint32_t ready_count;
-};
-
-struct inc_status {
-    uint32_t done_seq;
 };
 
 enum inc_mcr_id { INC_MCR_INPUT, INC_MCR_OUTPUT, INC_MCR_COUNT };

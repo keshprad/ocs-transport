@@ -43,14 +43,15 @@ int main(int argc, char** argv)
     MPI_Comm_rank(MPI_COMM_WORLD, &rank);
     MPI_Comm_size(MPI_COMM_WORLD, &world);
     const std::string_view mode = argc > 1 ? argv[1] : "";
-    const bool reduce = mode == "ld-reduce" || mode == "both";
-    const bool broadcast = mode == "broadcast" || mode == "both";
+    const bool broadcast_first = mode == "both-broadcast-first";
+    const bool both = mode == "both" || broadcast_first;
+    const bool broadcast = mode == "broadcast";
     uint32_t configured_root, capacity, iterations;
-    if (argc != 5 || (!reduce && !broadcast) ||
+    if (argc != 5 || (!both && !broadcast && mode != "ld-reduce") ||
         !parse_uint(argv[2], world - 1, configured_root) ||
         !parse_uint(argv[3], UINT32_MAX / sizeof(float), capacity) || !capacity ||
         !parse_uint(argv[4], UINT32_MAX, iterations) || !iterations)
-        abort_run(rank, argv[0], "Usage: {ld-reduce|broadcast|both} ROOT COUNT ITERATIONS");
+        abort_run(rank, argv[0], "Usage: {ld-reduce|broadcast|both|both-broadcast-first} ROOT COUNT ITERATIONS");
     const int root = static_cast<int>(configured_root);
     check(rank, "cudaSetDevice", cudaSetDevice(0));
 
@@ -102,10 +103,9 @@ int main(int argc, char** argv)
     for (uint32_t iteration = 0; iteration < iterations; ++iteration) {
         const uint32_t count = iteration % 2 && capacity > 1 ? capacity - 1 : capacity;
         const float bias = static_cast<float>(iteration % 97);
-        if (reduce)
-            exercise(false, count, bias);
-        if (broadcast)
-            exercise(true, count, bias);
+        exercise(broadcast || broadcast_first, count, bias);
+        if (both)
+            exercise(!broadcast_first, count, bias);
     }
 
     check(rank, "ncclCommDestroy", ncclCommDestroy(comm));

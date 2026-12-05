@@ -73,7 +73,7 @@ Session::Session(const inc_client_options& configured) : device_(configured.devi
     options_.device = device_.c_str();
 }
 
-ncclResult_t Session::create(Bootstrap& bootstrap, const ncclUniqueId& id, std::unique_ptr<Session>& session)
+ncclResult_t Session::create(Bootstrap& bootstrap, const ncclUniqueId& id, std::shared_ptr<Session>& session)
 {
     inc_client_options options{};
     const bool enabled = environment("MSCCLPP_INC_CONTROL_IP") != nullptr;
