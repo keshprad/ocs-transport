@@ -1,18 +1,17 @@
-#include "inc_mscclpp.hpp"
 #include "inc_fixture.h"
-#include "worker_args.h"
 
 #include <cuda_runtime_api.h>
 #define OMPI_SKIP_MPICXX
 #include <mpi.h>
-#include <mscclpp/algorithm.hpp>
-#include <mscclpp/ext/nccl/nccl.h>
+#include <nccl.h>
 
+#include <charconv>
 #include <cstdio>
 #include <cstdlib>
+#include <string_view>
 #include <vector>
 
-static void abort_run(int rank, const char* operation, const char* reason)
+[[noreturn]] static void abort_run(int rank, const char* operation, const char* reason)
 {
     std::fprintf(stderr, "Rank %d: %s: %s\n", rank, operation, reason);
     MPI_Abort(MPI_COMM_WORLD, EXIT_FAILURE);
@@ -31,97 +30,88 @@ static void check(int rank, const char* operation, ncclResult_t status)
         abort_run(rank, operation, ncclGetErrorString(status));
 }
 
+static bool parse_uint(std::string_view text, uint32_t limit, uint32_t& value)
+{
+    auto [ptr, error] = std::from_chars(text.data(), text.data() + text.size(), value);
+    return error == std::errc{} && ptr == text.data() + text.size() && value <= limit;
+}
+
 int main(int argc, char** argv)
 {
     MPI_Init(&argc, &argv);
     int rank, world;
     MPI_Comm_rank(MPI_COMM_WORLD, &rank);
     MPI_Comm_size(MPI_COMM_WORLD, &world);
-    inc_client_options options{};
-    uint32_t configured_root, iterations;
-    if (world != INC_WORKERS || argc != 12 || !inc_parse_operation(argv[1], &options.operation) ||
-        !roce_parse_uint(argv[2], INC_WORKERS - 1, &configured_root) ||
-        !parse_worker_args(argc - 3, argv + 3, &options, &iterations))
-        abort_run(rank, argv[0], "Launch one rank per host with {ld-reduce|broadcast} ROOT VERBS_DEVICE "
-                  "VERBS_PORT GID_INDEX DATA_IP INC_CONTROL_IP TCP_PORT PMTU COUNT ITERATIONS");
-    options.rank = static_cast<uint8_t>(rank);
-    int root = static_cast<int>(configured_root);
-    bool broadcast = options.operation == INC_BROADCAST;
+    const std::string_view mode = argc > 1 ? argv[1] : "";
+    const bool reduce = mode == "ld-reduce" || mode == "both";
+    const bool broadcast = mode == "broadcast" || mode == "both";
+    uint32_t configured_root, capacity, iterations;
+    if (argc != 5 || (!reduce && !broadcast) ||
+        !parse_uint(argv[2], world - 1, configured_root) ||
+        !parse_uint(argv[3], UINT32_MAX / sizeof(float), capacity) || !capacity ||
+        !parse_uint(argv[4], UINT32_MAX, iterations) || !iterations)
+        abort_run(rank, argv[0], "Usage: {ld-reduce|broadcast|both} ROOT COUNT ITERATIONS");
+    const int root = static_cast<int>(configured_root);
     check(rank, "cudaSetDevice", cudaSetDevice(0));
 
-    ncclComm_t nccl_comm = nullptr;
-    std::shared_ptr<mscclpp::Communicator> mscclpp_comm;
-    std::shared_ptr<mscclpp::Algorithm> reduce_algorithm;
-    if (broadcast) {
-        inc_register_mscclpp_broadcast(options);
-        ncclUniqueId id;
-        if (rank == 0)
-            check(rank, "ncclGetUniqueId", ncclGetUniqueId(&id));
-        if (MPI_Bcast(&id, sizeof(id), MPI_BYTE, 0, MPI_COMM_WORLD) != MPI_SUCCESS)
-            abort_run(rank, "MPI_Bcast", "Unable to exchange NCCL bootstrap ID");
-        check(rank, "ncclCommInitRank", ncclCommInitRank(&nccl_comm, world, id, rank));
-    } else {
-        mscclpp::UniqueId id;
-        if (rank == 0)
-            id = mscclpp::TcpBootstrap::createUniqueId();
-        if (MPI_Bcast(id.data(), id.size(), MPI_BYTE, 0, MPI_COMM_WORLD) != MPI_SUCCESS)
-            abort_run(rank, "MPI_Bcast", "Unable to exchange MSCCL++ bootstrap ID");
-        auto bootstrap = std::make_shared<mscclpp::TcpBootstrap>(rank, world);
-        bootstrap->initialize(id);
-        mscclpp_comm = std::make_shared<mscclpp::Communicator>(bootstrap);
-        reduce_algorithm = inc_make_mscclpp_algorithm(options);
-    }
+    ncclUniqueId id;
+    if (rank == 0)
+        check(rank, "ncclGetUniqueId", ncclGetUniqueId(&id));
+    if (MPI_Bcast(&id, sizeof(id), MPI_BYTE, 0, MPI_COMM_WORLD) != MPI_SUCCESS)
+        abort_run(rank, "MPI_Bcast", "Unable to exchange NCCL bootstrap ID");
+    ncclComm_t comm = nullptr;
+    check(rank, "ncclCommInitRank", ncclCommInitRank(&comm, world, id, rank));
 
     cudaStream_t stream;
     check(rank, "cudaStreamCreate", cudaStreamCreate(&stream));
     void *input, *output;
-    size_t capacity_bytes = options.capacity * sizeof(float);
+    const size_t capacity_bytes = capacity * sizeof(float);
     check(rank, "cudaMalloc input", cudaMalloc(&input, capacity_bytes));
     check(rank, "cudaMalloc output", cudaMalloc(&output, capacity_bytes));
-    std::vector<float> send(options.capacity), result(options.capacity);
-    const std::vector<float> sentinel(options.capacity, -1);
-    for (uint32_t iteration = 0; iteration < iterations; ++iteration) {
-        uint32_t count = iteration % 2 && options.capacity > 1 ? options.capacity - 1 : options.capacity;
-        float bias = (float)(iteration % 97);
-        size_t bytes = count * sizeof(float);
-        if (!broadcast || rank == root) {
+    std::vector<float> send(capacity), result(capacity);
+    const std::vector<float> sentinel(capacity, -1);
+
+    const auto exercise = [&](bool is_broadcast, uint32_t count, float bias) {
+        const bool is_root = rank == root;
+        const size_t bytes = count * sizeof(float);
+        if (!is_broadcast || is_root) {
             for (uint32_t i = 0; i < count; ++i)
-                send[i] = (broadcast ? inc_fixture_broadcast(i) : inc_fixture_input(rank, i)) + bias;
+                send[i] = (is_broadcast ? inc_fixture_broadcast(i) : inc_fixture_input(rank, i)) + bias;
             check(rank, "input copy", cudaMemcpyAsync(input, send.data(), bytes, cudaMemcpyHostToDevice, stream));
         }
         check(rank, "output initialization",
               cudaMemcpyAsync(output, sentinel.data(), capacity_bytes, cudaMemcpyHostToDevice, stream));
-        if (broadcast) {
-            check(rank, "ncclBroadcast", ncclBroadcast(rank == root ? input : nullptr, output, count, ncclFloat32,
-                                                        root, nccl_comm, stream));
-        } else {
-            const std::unordered_map<std::string, uintptr_t> extras{{"root", reinterpret_cast<uintptr_t>(&root)}};
-            auto status = reduce_algorithm->execute(mscclpp_comm, input, output, bytes, bytes,
-                                                    mscclpp::DataType::FLOAT32, mscclpp::ReduceOp::SUM,
-                                                    stream, nullptr, 0, 0, false, extras);
-            if (status != mscclpp::CommResult::CommSuccess)
-                abort_run(rank, "ld-reduce", "MSCCL++ native algorithm failed");
-        }
+        if (is_broadcast)
+            check(rank, "ncclBroadcast",
+                  ncclBroadcast(is_root ? input : nullptr, output, count, ncclFloat32, root, comm, stream));
+        else
+            check(rank, "ncclReduce", ncclReduce(input, output, count, ncclFloat32, ncclSum, root, comm, stream));
         check(rank, "result copy",
               cudaMemcpyAsync(result.data(), output, capacity_bytes, cudaMemcpyDeviceToHost, stream));
         check(rank, "cudaStreamSynchronize", cudaStreamSynchronize(stream));
-        for (uint32_t i = 0; i < options.capacity; ++i) {
+        for (uint32_t i = 0; i < capacity; ++i) {
             float expected = -1;
-            if (i < count && broadcast)
+            if (i < count && is_broadcast)
                 expected = inc_fixture_broadcast(i) + bias;
-            else if (i < count && rank == root)
-                expected = (inc_fixture_input(0, i) + bias) + (inc_fixture_input(1, i) + bias);
+            else if (i < count && is_root)
+                expected = inc_fixture_sum(world, i, bias);
             if (result[i] != expected)
-                abort_run(rank, argv[1], "Incorrect FP32 output");
+                abort_run(rank, is_broadcast ? "ncclBroadcast" : "ncclReduce", "Incorrect FP32 output");
         }
+    };
+    for (uint32_t iteration = 0; iteration < iterations; ++iteration) {
+        const uint32_t count = iteration % 2 && capacity > 1 ? capacity - 1 : capacity;
+        const float bias = static_cast<float>(iteration % 97);
+        if (reduce)
+            exercise(false, count, bias);
+        if (broadcast)
+            exercise(true, count, bias);
     }
-    if (nccl_comm)
-        check(rank, "ncclCommDestroy", ncclCommDestroy(nccl_comm));
-    reduce_algorithm.reset();
-    mscclpp_comm.reset();
+
+    check(rank, "ncclCommDestroy", ncclCommDestroy(comm));
     check(rank, "cudaFree input", cudaFree(input));
     check(rank, "cudaFree output", cudaFree(output));
     check(rank, "cudaStreamDestroy", cudaStreamDestroy(stream));
     MPI_Finalize();
-    std::printf("MSCCL++ %s passed on rank %d (%u operations, root %d)\n", argv[1], rank, iterations, root);
+    std::printf("NCCL %s passed on rank %d (%u iterations, root %d)\n", argv[1], rank, iterations, root);
 }

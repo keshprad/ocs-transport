@@ -5,7 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum { INC_RETRIES = 7, INC_TX_BURST = 32, ALL_RANKS = (1U << INC_WORKERS) - 1 };
+enum { INC_RETRIES = 7, INC_TX_BURST = 32 };
 static const uint64_t retry_timeout_ns = UINT64_C(10000000);
 
 _Static_assert(sizeof(float) == INC_WORD_BYTES && FLT_RADIX == 2 && FLT_MANT_DIG == 24,
@@ -20,6 +20,28 @@ static uint32_t packet_count(uint32_t size, uint32_t pmtu)
 static bool region_covers(struct roce_region region, uint32_t size)
 {
     return size <= region.size && region.size && region.size - 1 <= UINT64_MAX - region.address;
+}
+
+bool inc_record_ready(struct inc_round *round, uint32_t *last_ready, const struct inc_ready *wire,
+                      uint32_t rank_count)
+{
+    uint32_t operation = ntohl(wire->operation);
+    struct inc_command cmd = {
+        .sequence = ntohl(wire->sequence), .operation = operation,
+        .count = ntohl(wire->count), .root = ntohl(wire->root),
+    };
+    if (!cmd.sequence || cmd.sequence - 1 != round->sequence ||
+        cmd.sequence - 1 != *last_ready || round->ready_count >= rank_count ||
+        operation > INC_BROADCAST || !cmd.count || cmd.count > UINT32_MAX / INC_WORD_BYTES ||
+        cmd.root >= rank_count)
+        return false;
+    if (round->ready_count && (round->pending.operation != cmd.operation ||
+                              round->pending.count != cmd.count || round->pending.root != cmd.root))
+        return false;
+    round->pending = cmd;
+    ++round->ready_count;
+    *last_ready = cmd.sequence;
+    return true;
 }
 
 static const struct inc_mcr *lookup_mcr(const struct inc_collective *inc, uint64_t address, uint32_t length)
@@ -39,33 +61,29 @@ bool inc_mcr_resolve(const struct inc_collective *inc, uint64_t address, uint32_
                      unsigned int target, struct inc_remote *remote)
 {
     const struct inc_mcr *mcr = lookup_mcr(inc, address, length);
-    if (!mcr)
+    if (!mcr || target >= inc->rank_count)
         return false;
-    for (unsigned int i = 0; i < INC_WORKERS; ++i) {
-        if (mcr->target_ids[i] != target)
-            continue;
-        const struct inc_peer *peer = &inc->peers[target];
-        struct roce_region region = inc->bindings[mcr->id][target];
-        region.address += address - mcr->start_address;
-        region.size = length;
-        *remote = (struct inc_remote) {
-            .region = region,
-            .qp = mcr->id == INC_MCR_INPUT ? &peer->read_qp : &peer->write_qp,
-        };
-        return true;
-    }
-    return false;
+    const struct inc_peer *peer = &inc->members[target].peer;
+    struct roce_region region = peer->bindings[mcr->id];
+    region.address += address - mcr->start_address;
+    region.size = length;
+    *remote = (struct inc_remote) {
+        .region = region,
+        .qp = mcr->id == INC_MCR_INPUT ? &peer->read_qp : &peer->write_qp,
+    };
+    return true;
 }
 
-bool inc_init(struct inc_collective *inc, const struct inc_peer peers[INC_WORKERS],
-              const struct roce_region bindings[INC_MCR_COUNT][INC_WORKERS], uint32_t window_bytes)
+bool inc_init(struct inc_collective *inc, const struct inc_peer *peers, uint32_t rank_count,
+              uint32_t window_bytes)
 {
-    uint16_t pmtu = peers[0].read_qp.pmtu;
-    size_t storage_bytes = (size_t)window_bytes * 3;
-    if (!roce_valid_pmtu(pmtu) || !window_bytes || window_bytes % pmtu ||
-        window_bytes / pmtu >= ROCE_PSN_HALF_RANGE || storage_bytes / 3 != window_bytes)
+    if (!rank_count)
         return false;
-    for (unsigned int i = 0; i < INC_WORKERS; ++i) {
+    uint16_t pmtu = peers[0].read_qp.pmtu;
+    if (!roce_valid_pmtu(pmtu) || !window_bytes || window_bytes % pmtu ||
+        window_bytes / pmtu >= ROCE_PSN_HALF_RANGE || SIZE_MAX / window_bytes <= rank_count)
+        return false;
+    for (uint32_t i = 0; i < rank_count; ++i) {
         if (peers[i].read_qp.pmtu != pmtu || peers[i].write_qp.pmtu != pmtu ||
             peers[i].read_psn > ROCE_PSN_MASK || peers[i].write_psn > ROCE_PSN_MASK ||
             !region_covers(peers[i].status, sizeof(struct inc_status)))
@@ -79,33 +97,50 @@ bool inc_init(struct inc_collective *inc, const struct inc_peer peers[INC_WORKER
             .id = i,
             .start_address = ((uint64_t)i + 1) << 32,
             .size = UINT32_MAX,
-            .expected_responses = i == INC_MCR_INPUT ? INC_WORKERS : 0,
         };
-        for (unsigned int rank = 0; rank < INC_WORKERS; ++rank) {
-            struct roce_region region = bindings[i][rank];
+        for (uint32_t rank = 0; rank < rank_count; ++rank) {
+            struct roce_region region = peers[rank].bindings[i];
             if (!region_covers(region, 1))
                 return false;
-            mcr->target_ids[rank] = rank;
             if (region.size < mcr->size)
                 mcr->size = (uint32_t)region.size;
         }
     }
-    uint8_t *storage = malloc(storage_bytes);
-    if (!storage)
+    struct inc_member *members = calloc(rank_count, sizeof(*members));
+    if (!members)
         return false;
-    *inc = (struct inc_collective){ .window_bytes = window_bytes, .storage = storage };
-    memcpy(inc->peers, peers, sizeof(inc->peers));
+    for (uint32_t i = 0; i < rank_count; ++i)
+        members[i].peer = peers[i];
+    *inc = (struct inc_collective) {
+        .members = members, .rank_count = rank_count, .window_bytes = window_bytes,
+    };
     memcpy(inc->mcrs, mcrs, sizeof(inc->mcrs));
-    memcpy(inc->bindings, bindings, sizeof(inc->bindings));
-    inc->inputs[0] = inc->storage;
-    inc->inputs[1] = inc->storage + window_bytes;
-    inc->result = inc->storage + 2 * (size_t)window_bytes;
     return true;
 }
 
 void inc_destroy(struct inc_collective *inc)
 {
-    free(inc->storage);
+    free(inc->members);
+}
+
+size_t inc_scratch_bytes(const struct inc_collective *inc, enum inc_operation operation)
+{
+    return (operation == INC_LD_REDUCE ? (size_t)inc->rank_count + 1 : 1) * inc->window_bytes;
+}
+
+static bool reads_rank(const struct inc_collective *inc, uint32_t rank)
+{
+    return inc->operation == INC_LD_REDUCE || rank == inc->root;
+}
+
+static bool writes_rank(const struct inc_collective *inc, uint32_t rank)
+{
+    return inc->phase == INC_NOTIFY || inc->operation == INC_BROADCAST || rank == inc->root;
+}
+
+static uint8_t *input_window(const struct inc_collective *inc, uint32_t rank)
+{
+    return inc->storage + (size_t)rank * inc->window_bytes;
 }
 
 static void reset_requester(struct roce_requester *requester, const struct roce_qp *qp,
@@ -119,19 +154,19 @@ static void reset_requester(struct roce_requester *requester, const struct roce_
 static void start_writes(struct inc_collective *inc, bool data)
 {
     const struct inc_mcr *output = &inc->mcrs[INC_MCR_OUTPUT];
-    uint16_t pmtu = inc->peers[0].write_qp.pmtu;
+    uint16_t pmtu = inc->members[0].peer.write_qp.pmtu;
     uint32_t packets = data ? packet_count(inc->length, pmtu) : 1;
-    inc->write_mask = data && inc->operation == INC_LD_REDUCE ? 1U << inc->root : ALL_RANKS;
-    for (unsigned int i = 0; i < INC_WORKERS; ++i) {
-        if (!(inc->write_mask & (1U << i)))
+    for (uint32_t i = 0; i < inc->rank_count; ++i) {
+        if (!writes_rank(inc, i))
             continue;
-        const struct inc_peer *peer = &inc->peers[i];
+        struct inc_member *member = &inc->members[i];
+        const struct inc_peer *peer = &member->peer;
         struct inc_remote remote = { .region = peer->status, .qp = &peer->write_qp };
         if (data && !inc_mcr_resolve(inc, output->start_address + inc->offset, inc->length, i, &remote)) {
             inc->phase = INC_FAILED;
             return;
         }
-        reset_requester(&inc->writes[i], remote.qp, peer->write_psn, remote.region, packets);
+        reset_requester(&member->write, remote.qp, peer->write_psn, remote.region, packets);
     }
 }
 
@@ -140,37 +175,40 @@ static void start_window(struct inc_collective *inc)
     uint32_t remaining = inc->size - inc->offset;
     inc->length = remaining < inc->window_bytes ? remaining : inc->window_bytes;
     inc->ready_packets = 0;
-    uint32_t packets = packet_count(inc->length, inc->peers[0].read_qp.pmtu);
+    uint32_t packets = packet_count(inc->length, inc->members[0].peer.read_qp.pmtu);
     const struct inc_mcr *input = &inc->mcrs[INC_MCR_INPUT];
-    for (unsigned int i = 0; i < input->expected_responses; ++i) {
-        unsigned int target = input->target_ids[i];
-        if (!(inc->read_mask & (1U << target)))
+    for (uint32_t i = 0; i < inc->rank_count; ++i) {
+        if (!reads_rank(inc, i))
             continue;
         struct inc_remote remote;
-        if (!inc_mcr_resolve(inc, input->start_address + inc->offset, inc->length, target, &remote)) {
+        if (!inc_mcr_resolve(inc, input->start_address + inc->offset, inc->length, i, &remote)) {
             inc->phase = INC_FAILED;
             return;
         }
-        reset_requester(&inc->reads[target], remote.qp, inc->peers[target].read_psn, remote.region, packets);
+        struct inc_member *member = &inc->members[i];
+        reset_requester(&member->read, remote.qp, member->peer.read_psn, remote.region, packets);
     }
     inc->phase = INC_TRANSFER;
     start_writes(inc, true);
 }
 
-bool inc_begin(struct inc_collective *inc, enum inc_operation operation, uint32_t sequence,
-               uint32_t count, unsigned int root)
+bool inc_begin(struct inc_collective *inc, const struct inc_command *command,
+               void *storage, size_t storage_size)
 {
-    if ((inc->phase != INC_IDLE && inc->phase != INC_COMPLETE) || !sequence ||
-        !count || count > UINT32_MAX / INC_WORD_BYTES || root >= INC_WORKERS ||
-        (operation != INC_LD_REDUCE && operation != INC_BROADCAST))
+    enum inc_operation operation = command->operation;
+    if ((inc->phase != INC_IDLE && inc->phase != INC_COMPLETE) || !command->sequence ||
+        !command->count || command->count > UINT32_MAX / INC_WORD_BYTES ||
+        command->root >= inc->rank_count || (unsigned int)operation > INC_BROADCAST ||
+        !storage || storage_size < inc_scratch_bytes(inc, operation))
         return false;
-    uint32_t size = count * INC_WORD_BYTES;
+    uint32_t size = command->count * INC_WORD_BYTES;
     if (size > inc->mcrs[INC_MCR_INPUT].size || size > inc->mcrs[INC_MCR_OUTPUT].size)
         return false;
     inc->operation = operation;
-    inc->root = root;
-    inc->read_mask = operation == INC_BROADCAST ? 1U << root : ALL_RANKS;
-    inc->notification = htonl(sequence);
+    inc->root = command->root;
+    inc->storage = storage;
+    inc->result = input_window(inc, operation == INC_LD_REDUCE ? inc->rank_count : 0);
+    inc->notification = htonl(command->sequence);
     inc->size = size;
     inc->offset = 0;
     start_window(inc);
@@ -179,21 +217,27 @@ bool inc_begin(struct inc_collective *inc, enum inc_operation operation, uint32_
 
 static void reduce_ready_packets(struct inc_collective *inc)
 {
-    const struct inc_mcr *input = &inc->mcrs[INC_MCR_INPUT];
-    uint32_t ready = inc->reads[input->target_ids[0]].acked;
-    for (unsigned int i = 1; i < input->expected_responses; ++i) {
-        uint32_t accepted = inc->reads[input->target_ids[i]].acked;
+    uint32_t ready = inc->members[0].read.acked;
+    for (uint32_t i = 1; i < inc->rank_count; ++i) {
+        uint32_t accepted = inc->members[i].read.acked;
         if (accepted < ready)
             ready = accepted;
     }
-    uint32_t pmtu = inc->peers[0].read_qp.pmtu;
+    if (ready == inc->ready_packets)
+        return;
+    uint32_t pmtu = inc->members[0].peer.read_qp.pmtu;
+    uint32_t start = inc->ready_packets * pmtu;
     uint32_t end = ready > inc->length / pmtu ? inc->length : ready * pmtu;
-    for (uint32_t offset = inc->ready_packets * pmtu; offset < end; offset += INC_WORD_BYTES) {
-        float left, right;
-        memcpy(&left, inc->inputs[0] + offset, sizeof(left));
-        memcpy(&right, inc->inputs[1] + offset, sizeof(right));
-        float sum = left + right;
-        memcpy(inc->result + offset, &sum, sizeof(sum));
+    memcpy(inc->result + start, input_window(inc, 0) + start, end - start);
+    for (uint32_t i = 1; i < inc->rank_count; ++i) {
+        const uint8_t *input = input_window(inc, i);
+        for (uint32_t offset = start; offset < end; offset += INC_WORD_BYTES) {
+            float sum, value;
+            memcpy(&sum, inc->result + offset, sizeof(sum));
+            memcpy(&value, input + offset, sizeof(value));
+            sum += value;
+            memcpy(inc->result + offset, &sum, sizeof(sum));
+        }
     }
     inc->ready_packets = ready;
 }
@@ -201,26 +245,29 @@ static void reduce_ready_packets(struct inc_collective *inc)
 void inc_receive(struct inc_collective *inc, unsigned int peer, const struct roce_packet *packet,
                  uint64_t now)
 {
-    if (inc->phase == INC_TRANSFER && (inc->read_mask & (1U << peer)) &&
-        packet->qpn == inc->peers[peer].read_qp.local_qpn) {
-        struct roce_requester *read = &inc->reads[peer];
+    if (peer >= inc->rank_count || (inc->phase != INC_TRANSFER && inc->phase != INC_NOTIFY))
+        return;
+    struct inc_member *member = &inc->members[peer];
+    if (inc->phase == INC_TRANSFER && reads_rank(inc, peer) &&
+        packet->qpn == member->peer.read_qp.local_qpn) {
+        struct roce_requester *read = &member->read;
         bool broadcast = inc->operation == INC_BROADCAST;
-        uint8_t *destination = broadcast ? inc->result : inc->inputs[peer];
+        uint8_t *destination = broadcast ? inc->result : input_window(inc, peer);
         uint32_t previous = read->acked;
         roce_requester_read_response(read, 0, inc->length, destination, packet, now);
         if (broadcast)
             inc->ready_packets = read->acked;
         else if (read->acked != previous)
             reduce_ready_packets(inc);
-    } else if (inc->write_mask & (1U << peer)) {
-        roce_requester_feedback(&inc->writes[peer], packet, now);
+    } else if (writes_rank(inc, peer) && packet->qpn == member->peer.write_qp.local_qpn) {
+        roce_requester_feedback(&member->write, packet, now);
     }
 }
 
 static bool poll_read(struct inc_collective *inc, unsigned int peer, uint64_t now,
                       inc_send_fn send, void *context)
 {
-    struct roce_requester *read = &inc->reads[peer];
+    struct roce_requester *read = &inc->members[peer].read;
     roce_requester_poll_timer(read, now, retry_timeout_ns);
     if (read->failure)
         return false;
@@ -237,7 +284,7 @@ static bool poll_read(struct inc_collective *inc, unsigned int peer, uint64_t no
 static bool poll_write(struct inc_collective *inc, unsigned int peer, uint64_t now,
                        inc_send_fn send, void *context)
 {
-    struct roce_requester *write = &inc->writes[peer];
+    struct roce_requester *write = &inc->members[peer].write;
     bool data = inc->phase == INC_TRANSFER;
     uint32_t ready = data ? inc->ready_packets : 1;
     uint32_t length = data ? inc->length : INC_WORD_BYTES;
@@ -261,27 +308,28 @@ static bool poll_write(struct inc_collective *inc, unsigned int peer, uint64_t n
 
 static bool writes_finished(const struct inc_collective *inc)
 {
-    for (unsigned int i = 0; i < INC_WORKERS; ++i)
-        if ((inc->write_mask & (1U << i)) && inc->writes[i].acked != inc->writes[i].total)
+    for (uint32_t i = 0; i < inc->rank_count; ++i)
+        if (writes_rank(inc, i) && inc->members[i].write.acked != inc->members[i].write.total)
             return false;
     return true;
 }
 
 static void retire_writes(struct inc_collective *inc)
 {
-    for (unsigned int i = 0; i < INC_WORKERS; ++i) {
-        struct inc_peer *peer = &inc->peers[i];
-        if (inc->write_mask & (1U << i))
-            peer->write_psn = (peer->write_psn + inc->writes[i].total) & ROCE_PSN_MASK;
+    for (uint32_t i = 0; i < inc->rank_count; ++i) {
+        struct inc_member *member = &inc->members[i];
+        if (writes_rank(inc, i))
+            member->peer.write_psn = (member->peer.write_psn + member->write.total) & ROCE_PSN_MASK;
     }
-    inc->write_mask = 0;
 }
 
 static void finish_window(struct inc_collective *inc)
 {
-    for (unsigned int i = 0; i < INC_WORKERS; ++i)
-        if (inc->read_mask & (1U << i))
-            inc->peers[i].read_psn = (inc->peers[i].read_psn + inc->reads[i].total) & ROCE_PSN_MASK;
+    for (uint32_t i = 0; i < inc->rank_count; ++i) {
+        struct inc_member *member = &inc->members[i];
+        if (reads_rank(inc, i))
+            member->peer.read_psn = (member->peer.read_psn + member->read.total) & ROCE_PSN_MASK;
+    }
     inc->offset += inc->length;
     if (inc->offset < inc->size) {
         start_window(inc);
@@ -295,10 +343,9 @@ void inc_poll(struct inc_collective *inc, uint64_t now, inc_send_fn send, void *
 {
     if (inc->phase != INC_TRANSFER && inc->phase != INC_NOTIFY)
         return;
-    for (unsigned int i = 0; i < INC_WORKERS; ++i) {
-        unsigned int rank = 1U << i;
-        if ((inc->phase == INC_TRANSFER && (inc->read_mask & rank) && !poll_read(inc, i, now, send, context)) ||
-            ((inc->write_mask & rank) && !poll_write(inc, i, now, send, context))) {
+    for (uint32_t i = 0; i < inc->rank_count; ++i) {
+        if ((inc->phase == INC_TRANSFER && reads_rank(inc, i) && !poll_read(inc, i, now, send, context)) ||
+            (writes_rank(inc, i) && !poll_write(inc, i, now, send, context))) {
             inc->phase = INC_FAILED;
             return;
         }

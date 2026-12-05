@@ -25,28 +25,29 @@ Keep the transport tests and benchmark archives in `rocev2-dpdk/`. The native ve
 
 ## Setup
 
-- Start with one group, two ranks, one operation at a time, and registered host buffers. A multicast region (MCR) maps a logical address range to one backing buffer per member. Assign separate ranges to the inputs and outputs. Exchange both bindings over TCP. Each binding includes the worker's address, remote key, and capacity.
+- The application defines each communicator. A group registers its ID, rank count, and rank-local buffers and QPs over TCP. The adapter uses the application's existing NCCL or MSCCL++ bootstrap ID for group registration. A multicast region (MCR) maps a logical address range to one backing buffer per member. The service allocates separate ranges for inputs and outputs.
+- The service hosts multiple groups and runs one collective at a time. It queues a group once all its members submit matching READY messages and shares scratch space across operations. The service has no application rank.
 - Give the INC service separate READ and result WRITE queue pairs to each worker so it can send results while the READs are running. Use one RoCE path MTU across the cluster. Configure the Ethernet MTU on every path to carry the resulting RoCE packets.
 
 Separate input and output buffers let the INC service stream results while outstanding READs and retries can still access the original input. Each worker allocates two full-size registered buffers. A 1 GiB tensor uses 2 GiB of host staging per worker.
 
 ## One operation
 
-1. **Synchronize inputs.** The workers send `READY(seq, count, root)` after they prepare their buffers. Spark4 checks that both requests agree and the buffers cover the requested range.
-2. **Pull and deliver a window.** For `ld-reduce`, Spark4 reads both inputs, pairs the accepted response prefixes by tensor offset, and streams the sum to the root. For broadcast, Spark4 reads only the root's input and streams the bytes to both output buffers. Both paths use the MCR to resolve logical offsets to worker addresses, remote keys, and QPs.
-3. **Complete.** Spark4 waits for the result acknowledgments before reusing the window. It sends `DONE(seq)` to both workers after the last window. The MSCCL++ adapter copies the result back to the GPU on the ranks that receive it.
+1. **Synchronize inputs.** The workers send `READY(seq, op, count, root)` after they prepare their buffers. Spark4 checks that all members agree and the buffers cover the requested range.
+2. **Pull and deliver a window.** For `ld-reduce`, Spark4 reads every input, matches the accepted response prefixes by tensor offset, and streams the sum to the root. For broadcast, Spark4 reads the root's input and streams the bytes to every output buffer. Both paths use the MCR to resolve logical offsets to worker addresses, remote keys, and QPs.
+3. **Complete.** Spark4 waits for the result acknowledgments before reusing the 1 MiB window. It sends `DONE(seq)` to every member after the last window. The MSCCL++ adapter copies the result back to the GPU on the ranks that receive it.
 
 ## Verification
 
 The shared transport has an RC READ requester with multi-packet responses and retries. The INC service feeds each accepted READ payload into the reducer and sends result WRITEs as contiguous output becomes ready. [RDMA READ support](../rocev2-dpdk/README.md#rdma-read)
 
-For `ld-reduce`, verify the sum at the root and the sentinel at the other worker. For broadcast, verify that both outputs equal the root's input. Run both tests with native verbs and with the MSCCL++ adapter. The MSCCL++ reduction test calls its native algorithm directly. The broadcast test calls `ncclBroadcast`. [Implementation guide](../rocev2-inc-dpdk/README.md)
+For `ld-reduce`, verify the sum at the root and the sentinel at the other worker. For broadcast, verify that both outputs equal the root's input. Run both tests with native verbs and with the MSCCL++ adapter. The NCCL smoke test uses the patched MSCCL++ runtime and calls `ncclCommInitRank`, `ncclReduce`, and `ncclBroadcast`. The service logs confirm that each operation was offloaded. [Implementation guide](../rocev2-inc-dpdk/README.md)
 
-The configured window bounds the READ length and the amount of scratch memory the service needs when one worker gets ahead.
+The 1 MiB window bounds each READ. For an N-rank reduction, the service reserves N input windows and one result window. A broadcast uses one shared window.
 
 ## Design goal for multiple racks
 
-Keep the two-worker primitives as the first milestone. Design the DPDK service so it can later reduce contributions from local workers or peer Sparks and support both pull and push. Each rack's Spark reaches its local workers through its EPS partition over the fixed attachment. It reaches other Sparks over the EPS uplinks and active inter-rack OCS circuits. Multiple RC queue pairs can share a physical attachment. Configure them for the local workers and the peer Sparks that the collective schedule uses. Worker-to-worker traffic uses its own hardware RoCEv2 connections. [Rack topology](../gpu-rack-topology.excalidraw) · [NVIDIA RC transport](https://networking-docs.nvidia.com/doca/archive/3-6-0/rdma-aware-networks-programming-guide#reliable-connection-rc)
+Each group currently uses one INC Spark. Keep the rank-to-Spark assignment independent of communicator membership so an operation can later combine local workers and peer Sparks. Each rack's Spark reaches its workers through its EPS partition over the fixed attachment. It reaches peer Sparks over the EPS uplinks and active inter-rack OCS circuits. Multiple RC queue pairs can share a physical attachment. Worker-to-worker traffic uses its own hardware RoCEv2 connections. [Rack topology](../gpu-rack-topology.excalidraw) · [NVIDIA RC transport](https://networking-docs.nvidia.com/doca/archive/3-6-0/rdma-aware-networks-programming-guide#reliable-connection-rc)
 
 Keep these dependencies explicit in the initial implementation.
 

@@ -3,17 +3,18 @@
 #include <arpa/inet.h>
 #include <assert.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
-enum { PMTU = 256, WINDOW = 3 * PMTU, COUNT = (2 * WINDOW + 12) / INC_WORD_BYTES };
+enum { PMTU = 256, WINDOW = 3 * PMTU, COUNT = (2 * WINDOW + 12) / INC_WORD_BYTES, MAX_TEST_RANKS = 40 };
 
 struct worker {
     struct roce_read_responder read;
     struct roce_responder write;
     struct roce_region output_region;
     struct roce_region status_region;
-    float input[COUNT + 1];
-    float output[COUNT + 1];
+    float *input;
+    float *output;
     struct inc_status status;
     struct roce_packet feedback;
     bool pending_feedback;
@@ -21,12 +22,16 @@ struct worker {
 
 struct test {
     struct inc_collective inc;
-    struct worker workers[INC_WORKERS];
+    struct worker workers[MAX_TEST_RANKS];
+    void *scratch;
+    size_t scratch_size;
+    uint32_t capacity;
+    uint32_t ranks;
     bool drop_read;
     bool drop_ack;
     bool streamed;
-    uint32_t read_requests[INC_WORKERS];
-    uint32_t result_writes[INC_WORKERS];
+    uint32_t read_requests[MAX_TEST_RANKS];
+    uint32_t result_writes[MAX_TEST_RANKS];
 };
 
 static struct roce_qp reverse_qp(struct roce_qp qp)
@@ -49,44 +54,69 @@ static uint8_t *resolve(void *context, uint32_t rkey, uint64_t address, uint32_t
     return NULL;
 }
 
-static void setup(struct test *test)
+static void setup(struct test *test, uint32_t ranks, uint32_t window, uint32_t capacity)
 {
-    struct inc_peer peers[INC_WORKERS];
-    struct roce_region bindings[INC_MCR_COUNT][INC_WORKERS];
-    for (unsigned int i = 0; i < INC_WORKERS; ++i) {
+    assert(ranks && ranks <= MAX_TEST_RANKS);
+    test->ranks = ranks;
+    test->capacity = capacity;
+    struct inc_peer peers[MAX_TEST_RANKS];
+    for (unsigned int i = 0; i < test->ranks; ++i) {
         struct roce_qp read = { .local.ipv4 = 0xc0000201, .peer.ipv4 = 0xc0000202 + i,
                                 .local_qpn = 1 + 2 * i, .peer_qpn = 10 + 2 * i, .pmtu = PMTU };
         struct roce_qp write = read;
         ++write.local_qpn;
         ++write.peer_qpn;
         struct worker *worker = &test->workers[i];
-        uint64_t base = 0x10000 * (i + 1);
+        worker->input = calloc(capacity + 1, sizeof(*worker->input));
+        worker->output = calloc(capacity + 1, sizeof(*worker->output));
+        assert(worker->input && worker->output);
+        uint64_t base = ((uint64_t)i + 1) << 32;
         uint32_t key = 0x100 * (i + 1);
-        bindings[INC_MCR_INPUT][i] = (struct roce_region) {
-            .address = base, .rkey = key + 1, .size = (COUNT + (i == 0)) * INC_WORD_BYTES,
+        struct roce_region input_region = {
+            .address = base, .rkey = key + 1, .size = (capacity + (i > 0)) * INC_WORD_BYTES,
         };
-        worker->output_region = bindings[INC_MCR_OUTPUT][i] = (struct roce_region) {
-            .address = base + 0x1000, .rkey = key + 2, .size = (COUNT + (i == 1)) * INC_WORD_BYTES,
+        worker->output_region = (struct roce_region) {
+            .address = base + 0x1000000, .rkey = key + 2, .size = (capacity + (i > 0)) * INC_WORD_BYTES,
         };
         worker->status_region = (struct roce_region) {
-            .address = base + 0x2000, .rkey = key + 3, .size = sizeof(worker->status),
+            .address = base + 0x2000000, .rkey = key + 3, .size = sizeof(worker->status),
         };
         peers[i] = (struct inc_peer) {
             .read_qp = read, .write_qp = write, .status = worker->status_region,
+            .bindings = { [INC_MCR_INPUT] = input_region, [INC_MCR_OUTPUT] = worker->output_region },
             .read_psn = ROCE_PSN_MASK - i, .write_psn = ROCE_PSN_MASK - 1 - i,
         };
         worker->read = (struct roce_read_responder) {
-            .qp = reverse_qp(read), .expected = peers[i].read_psn, .region = bindings[INC_MCR_INPUT][i],
+            .qp = reverse_qp(read), .expected = peers[i].read_psn, .region = input_region,
             .buffer = (const uint8_t *)worker->input,
         };
         worker->write = (struct roce_responder) {
             .qp = reverse_qp(write), .expected = peers[i].write_psn,
             .resolve = resolve, .target_context = worker,
         };
-        for (unsigned int j = 0; j < COUNT; ++j)
-            worker->input[j] = (i + 1) * (float)j + 10 * (float)i;
+        for (unsigned int j = 0; j < capacity; ++j)
+            worker->input[j] = (i + 1) * (float)(j % 251) + 10 * (float)i;
     }
-    assert(inc_init(&test->inc, peers, bindings, WINDOW));
+    assert(inc_init(&test->inc, peers, ranks, window));
+    test->scratch_size = inc_scratch_bytes(&test->inc, INC_LD_REDUCE);
+    test->scratch = malloc(test->scratch_size);
+    assert(test->scratch);
+}
+
+static void destroy(struct test *test)
+{
+    for (uint32_t i = 0; i < test->ranks; ++i) {
+        free(test->workers[i].input);
+        free(test->workers[i].output);
+    }
+    free(test->scratch);
+    inc_destroy(&test->inc);
+}
+
+static bool begin(struct test *test, enum inc_operation operation, uint32_t seq, uint32_t count, uint32_t root)
+{
+    const struct inc_command command = { .operation = operation, .sequence = seq, .count = count, .root = root };
+    return inc_begin(&test->inc, &command, test->scratch, test->scratch_size);
 }
 
 static void check_mcr_bindings(struct test *test)
@@ -95,11 +125,11 @@ static void check_mcr_bindings(struct test *test)
     const struct inc_mcr *input = &inc->mcrs[INC_MCR_INPUT];
     const struct inc_mcr *output = &inc->mcrs[INC_MCR_OUTPUT];
     struct inc_remote remote;
-    assert(input->id == INC_MCR_INPUT && input->expected_responses == INC_WORKERS);
-    assert(output->id == INC_MCR_OUTPUT && !output->expected_responses);
+    assert(input->id == INC_MCR_INPUT && inc->rank_count == test->ranks);
+    assert(output->id == INC_MCR_OUTPUT);
     assert(input->size == COUNT * INC_WORD_BYTES && output->size == COUNT * INC_WORD_BYTES);
     assert(input->start_address + input->size < output->start_address);
-    for (unsigned int i = 0; i < INC_WORKERS; ++i) {
+    for (unsigned int i = 0; i < test->ranks; ++i) {
         const struct worker *worker = &test->workers[i];
         assert(inc_mcr_resolve(inc, input->start_address + PMTU, INC_WORD_BYTES, i, &remote));
         assert(remote.region.address == worker->read.region.address + PMTU);
@@ -112,11 +142,11 @@ static void check_mcr_bindings(struct test *test)
     }
     assert(!inc_mcr_resolve(inc, input->start_address - 1, INC_WORD_BYTES, 0, &remote));
     assert(!inc_mcr_resolve(inc, input->start_address + input->size - 1, INC_WORD_BYTES, 0, &remote));
-    assert(!inc_mcr_resolve(inc, output->start_address + output->size - 1, INC_WORD_BYTES, 1, &remote));
+    assert(!inc_mcr_resolve(inc, output->start_address + output->size - 1, INC_WORD_BYTES, 0, &remote));
     assert(!inc_mcr_resolve(inc, output->start_address + output->size, INC_WORD_BYTES, 0, &remote));
-    assert(!inc_mcr_resolve(inc, output->start_address, INC_WORD_BYTES, INC_WORKERS, &remote));
-    assert(!inc_begin(inc, INC_LD_REDUCE, 1, COUNT + 1, 0));
-    assert(!inc_begin(inc, INC_BROADCAST, 1, COUNT, INC_WORKERS));
+    assert(!inc_mcr_resolve(inc, output->start_address, INC_WORD_BYTES, test->ranks, &remote));
+    assert(!begin(test, INC_LD_REDUCE, 1, COUNT + 1, 0));
+    assert(!begin(test, INC_BROADCAST, 1, COUNT, test->ranks));
 }
 
 static void wire_packet(const struct roce_packet *packet, uint8_t frame[ROCE_MAX_FRAME],
@@ -143,8 +173,9 @@ static bool send_packet(void *context, unsigned int peer, const struct roce_pack
     if (test->inc.phase == INC_TRANSFER) {
         assert(test->inc.operation != INC_LD_REDUCE || peer == test->inc.root);
         ++test->result_writes[peer];
-        if (test->workers[0].read.pending || test->workers[1].read.pending)
-            test->streamed = true;
+        for (uint32_t rank = 0; rank < test->ranks; ++rank)
+            if (test->workers[rank].read.pending)
+                test->streamed = true;
     }
     if (roce_responder_receive(&worker->write, &decoded, &feedback)) {
         assert(feedback.syndrome <= ROCE_ACK_NO_CREDIT);
@@ -172,16 +203,16 @@ static void run(struct test *test, enum inc_operation operation, uint32_t seq,
     test->streamed = false;
     memset(test->read_requests, 0, sizeof(test->read_requests));
     memset(test->result_writes, 0, sizeof(test->result_writes));
-    for (unsigned int i = 0; i < INC_WORKERS; ++i)
-        for (unsigned int j = 0; j <= COUNT; ++j)
+    for (unsigned int i = 0; i < test->ranks; ++i)
+        for (unsigned int j = 0; j <= test->capacity; ++j)
             test->workers[i].output[j] = -1;
 
-    assert(inc_begin(&test->inc, operation, seq, count, root));
-    for (uint64_t tick = 1; tick <= 500 && test->inc.phase != INC_COMPLETE; ++tick) {
+    assert(begin(test, operation, seq, count, root));
+    for (uint64_t tick = 1; tick <= 20000 && test->inc.phase != INC_COMPLETE; ++tick) {
         uint64_t now = tick * 1000000;
         inc_poll(&test->inc, now, send_packet, test);
         assert(test->inc.phase != INC_FAILED);
-        for (unsigned int i = 0; i < INC_WORKERS; ++i) {
+        for (unsigned int i = 0; i < test->ranks; ++i) {
             struct worker *worker = &test->workers[i];
             if (worker->pending_feedback) {
                 deliver(test, i, &worker->feedback, now);
@@ -200,25 +231,57 @@ static void run(struct test *test, enum inc_operation operation, uint32_t seq,
         }
     }
     assert(test->inc.phase == INC_COMPLETE);
-    for (unsigned int rank = 0; rank < INC_WORKERS; ++rank) {
+    for (unsigned int rank = 0; rank < test->ranks; ++rank) {
         const struct worker *worker = &test->workers[rank];
         assert(ntohl(worker->status.done_seq) == seq);
         for (uint32_t i = 0; i < count; ++i) {
             float expected = -1;
             if (operation == INC_BROADCAST)
                 expected = test->workers[root].input[i];
-            else if (rank == root)
-                expected = test->workers[0].input[i] + test->workers[1].input[i];
+            else if (rank == root) {
+                expected = test->workers[0].input[i];
+                for (uint32_t j = 1; j < test->ranks; ++j)
+                    expected += test->workers[j].input[i];
+            }
             assert(worker->output[i] == expected);
         }
         assert(worker->output[count] == -1);
     }
 }
 
+static void check_ready(void)
+{
+    struct inc_round a = {0}, b = {0};
+    uint32_t ready_a[2] = {0}, ready_b[2] = {0};
+    struct inc_ready first = {
+        .sequence = htonl(1), .operation = htonl(INC_LD_REDUCE), .count = htonl(COUNT), .root = htonl(1),
+    };
+    struct inc_ready second = { .sequence = htonl(1), .operation = htonl(INC_BROADCAST),
+                                .count = htonl(COUNT - 1), .root = htonl(0) };
+    assert(inc_record_ready(&a, &ready_a[0], &first, 2));
+    assert(inc_record_ready(&b, &ready_b[1], &second, 2));
+    assert(!inc_record_ready(&a, &ready_a[0], &first, 2));
+    assert(!inc_record_ready(&a, &ready_a[1], &second, 2));
+    struct inc_ready mismatch = first;
+    mismatch.count = second.count;
+    assert(!inc_record_ready(&a, &ready_a[1], &mismatch, 2));
+    mismatch = first;
+    mismatch.root = second.root;
+    assert(!inc_record_ready(&a, &ready_a[1], &mismatch, 2));
+    mismatch = first;
+    mismatch.sequence = htonl(2);
+    assert(!inc_record_ready(&a, &ready_a[1], &mismatch, 2));
+    assert(inc_record_ready(&a, &ready_a[1], &first, 2));
+    assert(inc_record_ready(&b, &ready_b[0], &second, 2));
+    assert(a.ready_count == 2 && a.pending.operation == INC_LD_REDUCE && a.pending.root == 1);
+    assert(b.ready_count == 2 && b.pending.operation == INC_BROADCAST && b.pending.count == COUNT - 1);
+    puts("READY agreement, duplicate rejection, and independent group sequences passed");
+}
+
 int main(void)
 {
     struct test test = {0};
-    setup(&test);
+    setup(&test, 2, WINDOW, COUNT);
     check_mcr_bindings(&test);
     puts("MCR lookup and range validation passed");
 
@@ -240,5 +303,25 @@ int main(void)
     assert(test.read_requests[0] == 0 && test.read_requests[1] == 1);
     assert(test.result_writes[0] == 1 && test.result_writes[1] == 1);
     puts("broadcast from either root passed");
-    inc_destroy(&test.inc);
+    destroy(&test);
+
+    test = (struct test){0};
+    setup(&test, MAX_TEST_RANKS, WINDOW, COUNT);
+    run(&test, INC_LD_REDUCE, 1, COUNT, MAX_TEST_RANKS - 1);
+    run(&test, INC_BROADCAST, 2, COUNT - 1, MAX_TEST_RANKS - 2);
+    assert(test.read_requests[MAX_TEST_RANKS - 2] == 3 && test.result_writes[MAX_TEST_RANKS - 1] == 7);
+    destroy(&test);
+    puts("Forty ranks, changing roots and operations passed");
+
+    test = (struct test){0};
+    const uint32_t large = INC_WINDOW_BYTES / INC_WORD_BYTES + 3;
+    setup(&test, 1, INC_WINDOW_BYTES, large);
+    run(&test, INC_LD_REDUCE, 1, large, 0);
+    assert(test.read_requests[0] == 2 && test.streamed);
+    run(&test, INC_BROADCAST, 2, large - 1, 0);
+    assert(test.read_requests[0] == 2 && test.streamed);
+    destroy(&test);
+    puts("Single rank and 1 MiB window boundary passed");
+
+    check_ready();
 }

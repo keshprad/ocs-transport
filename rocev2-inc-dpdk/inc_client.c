@@ -28,6 +28,7 @@ struct inc_client {
     struct inc_status status;
     uint32_t sequence;
     uint32_t capacity;
+    uint32_t rank_count;
     struct roce_region ready_remote;
     int control;
     bool failed;
@@ -186,10 +187,10 @@ static bool allocate(struct inc_client *client, struct inc_endpoint *local)
 
 struct inc_client *inc_client_open(const struct inc_client_options *options)
 {
-    if (!options->device || !options->data_ip || !options->control_ip || !options->control_port ||
-        !options->port || !roce_valid_pmtu(options->pmtu) || options->rank >= INC_WORKERS ||
-        !options->capacity || options->capacity > UINT32_MAX / INC_WORD_BYTES ||
-        (unsigned int)options->operation > INC_BROADCAST) {
+    if (!options->device || !options->data_ip || !options->service_ip ||
+        !options->control_ip || !options->control_port || !options->port ||
+        !roce_valid_pmtu(options->pmtu) || options->rank >= options->rank_count ||
+        !options->capacity || options->capacity > UINT32_MAX / INC_WORD_BYTES) {
         errno = EINVAL;
         return NULL;
     }
@@ -198,8 +199,10 @@ struct inc_client *inc_client_open(const struct inc_client_options *options)
         return NULL;
     client->control = -1;
     client->capacity = options->capacity;
+    client->rank_count = options->rank_count;
     struct inc_endpoint local = {
-        .rank = options->rank, .pmtu = options->pmtu, .operation = options->operation,
+        .group_id = options->group_id, .service_ip = options->service_ip,
+        .rank = options->rank, .rank_count = options->rank_count, .pmtu = options->pmtu,
     };
     client->context = open_device(options->device);
     if (!client->context || !find_address(client->context, options, &local.address) ||
@@ -210,7 +213,10 @@ struct inc_client *inc_client_open(const struct inc_client_options *options)
     if (client->control < 0 || !inc_send_endpoint(client->control, &local) ||
         !inc_recv_endpoint(client->control, &peer))
         goto fail;
-    if (peer.rank != local.rank || peer.pmtu != local.pmtu || peer.operation != local.operation ||
+    if (peer.rank != local.rank || peer.rank_count != local.rank_count ||
+        peer.pmtu != local.pmtu || peer.service_ip != local.service_ip ||
+        peer.address.ipv4 != local.service_ip ||
+        memcmp(peer.group_id.bytes, local.group_id.bytes, INC_GROUP_ID_BYTES) ||
         peer.regions[INC_INPUT].size != sizeof(client->ready)) {
         errno = EPROTO;
         goto fail;
@@ -290,10 +296,12 @@ static bool wait_progress(struct inc_client *client, uint64_t deadline)
     return true;
 }
 
-static bool send_ready(struct inc_client *client, uint32_t count, unsigned int root)
+static bool send_ready(struct inc_client *client, enum inc_operation operation, uint32_t count,
+                       uint32_t root)
 {
     client->ready = (struct inc_ready) {
-        .sequence = htonl(client->sequence), .count = htonl(count), .root = htonl(root),
+        .sequence = htonl(client->sequence), .operation = htonl(operation),
+        .count = htonl(count), .root = htonl(root),
     };
     struct ibv_sge sge = {
         .addr = (uintptr_t)&client->ready, .length = sizeof(client->ready), .lkey = client->ready_mr->lkey,
@@ -334,15 +342,17 @@ static bool wait_done(struct inc_client *client)
     return false;
 }
 
-bool inc_client_run(struct inc_client *client, uint32_t count, unsigned int root)
+bool inc_client_run(struct inc_client *client, enum inc_operation operation, uint32_t count,
+                    uint32_t root)
 {
     if (client->failed || !count || count > client->capacity ||
-        root >= INC_WORKERS || client->sequence == UINT32_MAX) {
+        root >= client->rank_count || client->sequence == UINT32_MAX ||
+        (unsigned int)operation > INC_BROADCAST) {
         errno = client->failed ? EIO : EINVAL;
         return false;
     }
     ++client->sequence;
-    if (send_ready(client, count, root) && wait_done(client))
+    if (send_ready(client, operation, count, root) && wait_done(client))
         return true;
 
     client->failed = true;
