@@ -52,6 +52,8 @@ struct service_group {
     uint64_t ordinal;
     uint64_t join_deadline;
     uint64_t ready_order;
+    uint64_t completed_bytes;
+    uint32_t completed[INC_BROADCAST + 1];
     uint32_t rank_count;
     uint32_t joined;
     bool failed;
@@ -79,6 +81,7 @@ struct service {
     uint32_t routes_capacity;
     unsigned int port_count;
     uint16_t pmtu;
+    bool benchmark;
 };
 
 static volatile sig_atomic_t stopping;
@@ -369,6 +372,13 @@ static void drive_port(struct service *service, struct service_port *port, uint6
 
 static void destroy_group(struct service *service, struct service_group *group)
 {
+    if (service->benchmark) {
+        printf("INC benchmark group %lu: ranks=%u ld-reduce=%u broadcast=%u bytes=%lu failed=%u\n",
+               (unsigned long)group->ordinal, group->rank_count,
+               group->completed[INC_LD_REDUCE], group->completed[INC_BROADCAST],
+               (unsigned long)group->completed_bytes, group->failed);
+        fflush(stdout);
+    }
     for (uint32_t i = 0; i < group->rank_count; ++i) {
         struct service_peer *peer = &group->peers[i];
         if (peer->group)
@@ -496,11 +506,16 @@ static void drive_collective(struct service *service, uint64_t now)
     if (group->inc.phase == INC_FAILED) {
         group->failed = true;
     } else if (group->inc.phase == INC_COMPLETE) {
-        printf("INC group %lu: %s %u completed (%u FP32 elements, root %u, %u ranks)\n",
-               (unsigned long)group->ordinal,
-               group->inc.operation == INC_LD_REDUCE ? "ld-reduce" : "broadcast",
-               group->round.sequence, group->inc.size / INC_WORD_BYTES, group->inc.root, group->rank_count);
-        fflush(stdout);
+        if (service->benchmark) {
+            ++group->completed[group->inc.operation];
+            group->completed_bytes += group->inc.size;
+        } else {
+            printf("INC group %lu: %s %u completed (%u FP32 elements, root %u, %u ranks)\n",
+                   (unsigned long)group->ordinal,
+                   group->inc.operation == INC_LD_REDUCE ? "ld-reduce" : "broadcast",
+                   group->round.sequence, group->inc.size / INC_WORD_BYTES, group->inc.root, group->rank_count);
+            fflush(stdout);
+        }
         service->active = NULL;
     }
 }
@@ -575,7 +590,7 @@ static bool parse_ports(struct service *service, int count, char **args)
 
 static void usage(const char *program)
 {
-    fprintf(stderr, "Usage: %s EAL_OPTIONS -- CONTROL_IP TCP_PORT PMTU PORT INC_DATA_IP [PORT INC_DATA_IP ...]\n"
+    fprintf(stderr, "Usage: %s EAL_OPTIONS -- [--benchmark] CONTROL_IP TCP_PORT PMTU PORT INC_DATA_IP [PORT INC_DATA_IP ...]\n"
                     "Configure each DPDK port once. The service uses 1 MiB windows.\n", program);
 }
 
@@ -592,6 +607,11 @@ int main(int argc, char **argv)
     argc -= eal_args;
     argv += eal_args;
     struct service service = {0};
+    if (argc > 1 && !strcmp(argv[1], "--benchmark")) {
+        service.benchmark = true;
+        --argc;
+        ++argv;
+    }
     uint32_t ip, port, pmtu;
     bool valid = argc >= 6 && inc_parse_ip(argv[1], &ip) &&
                  roce_parse_uint(argv[2], UINT16_MAX, &port) && port &&

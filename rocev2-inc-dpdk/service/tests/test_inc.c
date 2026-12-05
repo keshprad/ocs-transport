@@ -302,7 +302,10 @@ int main(void)
     run(&test, INC_BROADCAST, 4, 1, 1);
     assert(test.read_requests[0] == 0 && test.read_requests[1] == 1);
     assert(test.result_writes[0] == 1 && test.result_writes[1] == 1);
-    puts("broadcast from either root passed");
+    test.drop_read = test.drop_ack = true;
+    run(&test, INC_BROADCAST, 5, COUNT - 1, 1);
+    assert(!test.drop_read && !test.drop_ack);
+    puts("broadcast from either root and retries passed");
     destroy(&test);
 
     test = (struct test){0};

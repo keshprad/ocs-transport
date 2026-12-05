@@ -1,4 +1,4 @@
-.PHONY: all check check-service mscclpp clean
+.PHONY: all check check-service check-mscclpp mscclpp bench clean
 
 all:
 	$(MAKE) -C service all build/test_inc
@@ -7,7 +7,7 @@ all:
 check check-service:
 	$(MAKE) -C service $@
 
-mscclpp:
+mscclpp check-mscclpp bench:
 	$(MAKE) -C application $@
 
 clean:
