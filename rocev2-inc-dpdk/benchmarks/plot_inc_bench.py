@@ -16,6 +16,7 @@ from matplotlib.lines import Line2D
 
 from run_inc_bench import BACKENDS, OPERATIONS
 
+BITS_PER_BYTE = 8
 STYLE = {
     "font.family": "DejaVu Sans", "font.size": 8, "axes.labelsize": 8, "axes.titlesize": 9,
     "axes.linewidth": 0.65, "axes.spines.top": False, "axes.spines.right": False,
@@ -95,12 +96,12 @@ def figure(metadata, data, metric, output):
     fig, axes = plt.subplots(2, 2, figsize=(7.1, 4.1), sharex=True, sharey=True)
     fig.subplots_adjust(left=0.105, right=0.985, bottom=0.14, top=0.82, hspace=0.22, wspace=0.12)
     fig.supxlabel("Tensor size", y=0.025, fontsize=8)
-    fig.supylabel("Completion latency (µs)" if metric == "latency" else "Payload bandwidth (GB/s)",
+    fig.supylabel("Completion latency (µs)" if metric == "latency" else "Algorithm bandwidth (Gbps)",
                   x=0.015, fontsize=8)
     sizes = metadata["sizes"]
     window = metadata["window_bytes"]
     if metric == "bandwidth":
-        axes[0, 0].set_ylim(0, 1.06 * max(entry["bandwidth_max_gbs"] for entry in data))
+        axes[0, 0].set_ylim(0, 1.06 * BITS_PER_BYTE * max(entry["bandwidth_max_gbs"] for entry in data))
     ticks = [size for size in (4, 64, 1024, 16384, window, 64 << 20) if sizes[0] <= size <= sizes[-1]]
     if len(ticks) < 2:
         ticks = sorted({sizes[0], sizes[-1]})
@@ -129,9 +130,10 @@ def figure(metadata, data, metric, output):
                                 linewidth=1.05 if q == 50 else 0.85, marker=marker if q == 50 else None,
                                 markersize=2.8)
                 else:
-                    ax.fill_between(sizes, [s["bandwidth_min_gbs"] for s in series],
-                                    [s["bandwidth_max_gbs"] for s in series], color=color, alpha=0.17, linewidth=0)
-                    ax.plot(sizes, [s["bandwidth_median_gbs"] for s in series],
+                    ax.fill_between(sizes, [BITS_PER_BYTE * s["bandwidth_min_gbs"] for s in series],
+                                    [BITS_PER_BYTE * s["bandwidth_max_gbs"] for s in series],
+                                    color=color, alpha=0.17, linewidth=0)
+                    ax.plot(sizes, [BITS_PER_BYTE * s["bandwidth_median_gbs"] for s in series],
                             color=color, linewidth=1.1, marker=marker, markersize=2.8)
 
     paths = [Line2D([], [], label=label, color=color, marker=marker, markersize=3)

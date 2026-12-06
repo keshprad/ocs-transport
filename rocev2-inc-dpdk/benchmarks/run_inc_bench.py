@@ -15,7 +15,7 @@ OPERATIONS = ("ld-reduce", "broadcast")
 BACKENDS = ("nccl", "verbs")
 WINDOW_BYTES = 1 << 20
 SIZES = (4, 64, 256, 1024, 4096, 16384, 65536, 262144,
-         WINDOW_BYTES - 4, WINDOW_BYTES, WINDOW_BYTES + 4, 4 << 20, 16 << 20, 64 << 20)
+         WINDOW_BYTES, 4 << 20, 16 << 20, 64 << 20)
 FIELDS = ("backend", "operation", "root", "trial", "phase", "bytes", "rank", "sample", "calls", "ns")
 SERVICE_SUMMARY = re.compile(
     rb"^INC benchmark group (\d+): ranks=(\d+) ld-reduce=(\d+) broadcast=(\d+) bytes=(\d+) failed=(\d+)$", re.M

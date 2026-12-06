@@ -165,10 +165,10 @@ python3 rocev2-inc-dpdk/benchmarks/run_inc_bench.py bench.json inc-run \
 python3 rocev2-inc-dpdk/benchmarks/plot_inc_bench.py inc-run
 ```
 
-The default sweep uses both roots, one rank per worker, both backends, and five trials per case. Tensor sizes range from 4 B to 64 MiB, including one FP32 element on either side of the 1 MiB window. Use `--sizes`, `--trials`, `--warmups`, `--samples`, and `--batch` to shorten a run or change the sweep.
+The default sweep uses both roots, one rank per worker, both backends, and five trials per case. It uses power-of-two tensor sizes from 4 B to 64 MiB, including exactly 1 MiB. Use `--sizes`, `--trials`, `--warmups`, `--samples`, and `--batch` to shorten a run or change the sweep.
 
 Buffer preparation and correctness checks run outside the timed intervals. The NCCL path times the call through CUDA stream completion, including the adapter's host staging. The verbs path starts with input ready in registered host memory and times the call through DONE. Latency uses one collective per timed sample. Bandwidth times a batch of consecutive collectives following one barrier. The runner checks the result of each phase and matches the service's operation and byte counts before accepting a trial.
 
-The run directory holds per-rank samples in `timings.csv`, the run configuration and offload counts in `metadata.json`, and worker and service logs for each trial. With Matplotlib installed, the plot script writes `latency` and `bandwidth` figures in PDF, SVG, and 300 dpi PNG, plus `summary.csv`. Latency percentiles use the maximum rank time for each measured call. Bandwidth uses total tensor bytes divided by the maximum rank time for the batch. The bandwidth figure shows the median and range across trials.
+The run directory holds per-rank samples in `timings.csv`, the run configuration and offload counts in `metadata.json`, and worker and service logs for each trial. With Matplotlib installed, the plot script writes `latency` and `bandwidth` figures in PDF, SVG, and 300 dpi PNG, plus `summary.csv`. Latency percentiles use the maximum rank time for each measured call. Algorithm bandwidth counts one buffer per collective and divides the batch payload by the slowest rank's elapsed time. The bandwidth figure shows the median and range across trials in Gbps. The summary CSV reports algorithm bandwidth in GB/s.
 
 See [the PoC design](../docs/spark-inc-poc.md) for the multi-rack design goal.
