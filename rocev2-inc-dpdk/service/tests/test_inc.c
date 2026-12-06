@@ -29,6 +29,8 @@ struct test {
     uint32_t ranks;
     bool drop_read;
     bool drop_ack;
+    bool replay_read;
+    bool rank_one_first;
     bool streamed;
     uint32_t read_requests[MAX_TEST_RANKS];
     uint32_t result_writes[MAX_TEST_RANKS];
@@ -219,12 +221,18 @@ static void run(struct test *test, enum inc_operation operation, uint32_t seq,
                 worker->pending_feedback = false;
             }
             struct roce_packet reply;
-            if ((i == 0 || tick % 2 == 0) &&
+            unsigned int first = test->rank_one_first ? 1 : 0;
+            if ((i == first || tick % 2 == 0) &&
                 roce_read_responder_packet(&worker->read, worker->read.cursor, &reply)) {
                 if (test->drop_read && i == 1 && worker->read.cursor == PMTU)
                     test->drop_read = false;
-                else
+                else {
                     deliver(test, i, &reply, now);
+                    if (test->replay_read && i == first) {
+                        deliver(test, i, &reply, now);
+                        test->replay_read = false;
+                    }
+                }
                 worker->read.cursor += (uint32_t)reply.payload_length;
                 worker->read.pending = worker->read.cursor < worker->read.length;
             }
@@ -285,15 +293,17 @@ int main(void)
     check_mcr_bindings(&test);
     puts("MCR lookup and range validation passed");
 
-    test.drop_read = test.drop_ack = true;
+    test.drop_read = test.drop_ack = test.replay_read = true;
     run(&test, INC_LD_REDUCE, 1, COUNT, 1);
     assert(test.read_requests[0] == 3 && test.read_requests[1] == 4);
     assert(test.result_writes[0] == 0 && test.result_writes[1] > 7);
-    assert(test.streamed && !test.drop_read && !test.drop_ack);
+    assert(test.streamed && !test.drop_read && !test.drop_ack && !test.replay_read);
+    test.rank_one_first = true;
     run(&test, INC_LD_REDUCE, 2, 1, 0);
     assert(test.read_requests[0] == 1 && test.read_requests[1] == 1);
     assert(test.result_writes[0] == 1 && test.result_writes[1] == 0);
-    puts("ld-reduce to either root, streaming and retries passed");
+    test.rank_one_first = false;
+    puts("ld-reduce with either arrival order, a READ replay, streaming, and retries passed");
 
     run(&test, INC_BROADCAST, 3, COUNT - 1, 0);
     assert(test.read_requests[0] == 3 && test.read_requests[1] == 0);
@@ -310,11 +320,14 @@ int main(void)
 
     test = (struct test){0};
     setup(&test, MAX_TEST_RANKS, WINDOW, COUNT);
+    test.workers[0].input[0] = 16777216.0f;
+    test.workers[1].input[0] = 1.0f;
+    test.workers[2].input[0] = -16777216.0f;
     run(&test, INC_LD_REDUCE, 1, COUNT, MAX_TEST_RANKS - 1);
     run(&test, INC_BROADCAST, 2, COUNT - 1, MAX_TEST_RANKS - 2);
     assert(test.read_requests[MAX_TEST_RANKS - 2] == 3 && test.result_writes[MAX_TEST_RANKS - 1] == 7);
     destroy(&test);
-    puts("Forty ranks, changing roots and operations passed");
+    puts("Forty ranks, rank-ordered sum, and changing roots and operations passed");
 
     test = (struct test){0};
     const uint32_t large = INC_WINDOW_BYTES / INC_WORD_BYTES + 3;

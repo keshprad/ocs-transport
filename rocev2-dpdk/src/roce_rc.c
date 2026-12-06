@@ -262,39 +262,47 @@ void roce_requester_read_sent(struct roce_requester *r, uint32_t end, uint64_t n
     roce_requester_sent(r, end - r->next, now);
 }
 
-void roce_requester_read_response(struct roce_requester *r, uint32_t first, uint32_t length,
-                                  uint8_t *destination, const struct roce_packet *packet,
-                                  uint64_t now)
+bool roce_requester_read_accept(struct roce_requester *r, uint32_t first, uint32_t length,
+                                const struct roce_packet *packet, uint64_t now, uint32_t *offset)
 {
     if (r->failure || r->acked == r->sent || !for_qp(packet, &r->qp))
-        return;
+        return false;
     uint32_t expected = (r->initial_psn + r->acked) & ROCE_PSN_MASK;
     if (packet->opcode == ROCE_ACK) {
         if (packet->psn != expected)
-            return;
+            return false;
         if (packet->syndrome == ROCE_NAK_SEQUENCE && r->next != r->acked)
             retry(r, now);
         else if (packet->syndrome >= ROCE_NAK_INVALID && packet->syndrome <= ROCE_NAK_OPERATION)
             r->failure = (enum roce_requester_failure)packet->syndrome;
-        return;
+        return false;
     }
     if (packet->psn != expected)
-        return;
+        return false;
 
-    uint32_t offset = (r->acked - first) * r->qp.pmtu;
-    uint32_t bytes = length - offset;
+    uint32_t position = (r->acked - first) * r->qp.pmtu;
+    uint32_t bytes = length - position;
     bool last = bytes <= r->qp.pmtu;
-    enum roce_opcode opcode = !offset ? (last ? ROCE_READ_ONLY : ROCE_READ_FIRST) :
-                                       (last ? ROCE_READ_LAST : ROCE_READ_MIDDLE);
+    enum roce_opcode opcode = !position ? (last ? ROCE_READ_ONLY : ROCE_READ_FIRST) :
+                                         (last ? ROCE_READ_LAST : ROCE_READ_MIDDLE);
     enum roce_opcode replay = last ? ROCE_READ_ONLY : ROCE_READ_FIRST;
     /* An original response can still arrive while a suffix retry is in flight. */
     if ((packet->opcode != opcode && !(r->acked == r->read_start && packet->opcode == replay)) ||
         (packet->opcode != ROCE_READ_MIDDLE && packet->syndrome > ROCE_ACK_NO_CREDIT) ||
         packet->payload_length != (last ? bytes : r->qp.pmtu))
-        return;
-    if (packet->payload_length)
-        memcpy(destination + offset, packet->payload, packet->payload_length);
+        return false;
+    *offset = position;
     advance(r, r->acked + 1, now);
+    return true;
+}
+
+void roce_requester_read_response(struct roce_requester *r, uint32_t first, uint32_t length,
+                                  uint8_t *destination, const struct roce_packet *packet,
+                                  uint64_t now)
+{
+    uint32_t offset;
+    if (roce_requester_read_accept(r, first, length, packet, now, &offset) && packet->payload_length)
+        memcpy(destination + offset, packet->payload, packet->payload_length);
 }
 
 bool roce_read_responder_receive(struct roce_read_responder *r, const struct roce_packet *request,

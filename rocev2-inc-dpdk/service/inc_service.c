@@ -45,13 +45,16 @@ struct service_peer {
 
 struct service_group {
     struct service_group *next;
+    struct service_group *active_next;
+    struct service *owner;
     struct inc_group_id id;
     struct inc_peer *bindings;
     struct inc_collective inc;
     struct inc_round round;
+    void *scratch;
+    size_t scratch_size;
     uint64_t ordinal;
     uint64_t join_deadline;
-    uint64_t ready_order;
     uint64_t completed_bytes;
     uint32_t completed[INC_BROADCAST + 1];
     uint32_t rank_count;
@@ -73,10 +76,7 @@ struct service {
     struct service_group *active;
     struct pending_join *joins;
     struct service_peer **routes;
-    void *scratch;
-    size_t scratch_size;
     uint64_t groups_created;
-    uint64_t ready_order;
     uint32_t routes_used;
     uint32_t routes_capacity;
     unsigned int port_count;
@@ -180,6 +180,7 @@ static struct service_group *find_group(struct service *service, const struct in
         return NULL;
     }
     group->id = worker->group_id;
+    group->owner = service;
     group->ordinal = ++service->groups_created;
     group->rank_count = ranks;
     group->join_deadline = now + control_timeout;
@@ -314,8 +315,31 @@ static bool send_packet(struct service *service, struct service_port *port, cons
 
 static bool send_collective(void *context, unsigned int rank, const struct roce_packet *packet)
 {
-    struct service *service = context;
-    return send_packet(service, service->active->peers[rank].port, packet);
+    struct service_group *group = context;
+    return send_packet(group->owner, group->peers[rank].port, packet);
+}
+
+static bool collective_active(const struct service_group *group)
+{
+    return group->inc.phase == INC_TRANSFER || group->inc.phase == INC_NOTIFY;
+}
+
+static bool start_collective(struct service_group *group)
+{
+    const struct inc_command *cmd = &group->round.pending;
+    size_t size = inc_scratch_bytes(&group->inc, cmd->operation);
+    if (size > group->scratch_size) {
+        void *scratch = realloc(group->scratch, size);
+        if (!scratch)
+            return false;
+        group->scratch = scratch;
+        group->scratch_size = size;
+    }
+    if (!inc_begin(&group->inc, cmd, group->scratch, group->scratch_size))
+        return false;
+    group->round.sequence = cmd->sequence;
+    group->round.ready_count = 0;
+    return true;
 }
 
 static void receive_ready(struct service *service, struct service_peer *peer, const struct roce_packet *packet)
@@ -334,8 +358,14 @@ static void receive_ready(struct service *service, struct service_peer *peer, co
         group->failed = true;
         return;
     }
-    if (responder->msn != msn && group->round.ready_count == group->rank_count)
-        group->ready_order = ++service->ready_order;
+    if (responder->msn != msn && group->round.ready_count == group->rank_count && !collective_active(group)) {
+        if (start_collective(group)) {
+            group->active_next = service->active;
+            service->active = group;
+        } else {
+            group->failed = true;
+        }
+    }
 }
 
 static void receive(struct service *service, struct service_port *port, const struct roce_packet *packet,
@@ -352,8 +382,9 @@ static void receive(struct service *service, struct service_port *port, const st
     if (qpn % INC_LANES == INC_WRITE_LANE && packet->opcode != ROCE_ACK) {
         if (!peer->eof)
             receive_ready(service, peer, packet);
-    } else if (service->active == peer->group)
+    } else {
         inc_receive(&peer->group->inc, peer->rank, packet, now);
+    }
 }
 
 static void drive_port(struct service *service, struct service_port *port, uint64_t now)
@@ -372,6 +403,12 @@ static void drive_port(struct service *service, struct service_port *port, uint6
 
 static void destroy_group(struct service *service, struct service_group *group)
 {
+    struct service_group **active = &service->active;
+    while (*active && *active != group)
+        active = &(*active)->active_next;
+    if (*active)
+        *active = group->active_next;
+
     if (service->benchmark) {
         printf("INC benchmark group %lu: ranks=%u ld-reduce=%u broadcast=%u bytes=%lu failed=%u\n",
                (unsigned long)group->ordinal, group->rank_count,
@@ -387,6 +424,7 @@ static void destroy_group(struct service *service, struct service_group *group)
             close(peer->control);
     }
     inc_destroy(&group->inc);
+    free(group->scratch);
     free(group->bindings);
     free(group);
 }
@@ -412,16 +450,14 @@ static void check_groups(struct service *service, uint64_t now)
                 continue;
             ++closed;
             if (group->joined < group->rank_count || group->round.ready_count ||
-                (service->active == group && group->inc.phase == INC_TRANSFER))
+                group->inc.phase == INC_TRANSFER)
                 group->failed = true;
-            else if (service->active != group && peer->control >= 0) {
+            else if (!collective_active(group) && peer->control >= 0) {
                 close(peer->control);
                 peer->control = -1;
             }
         }
-        if (group->failed || (service->active != group && closed == group->rank_count)) {
-            if (service->active == group)
-                service->active = NULL;
+        if (group->failed || (!collective_active(group) && closed == group->rank_count)) {
             if (group->failed)
                 fprintf(stderr, "INC group %lu closed after setup or collective failure\n",
                         (unsigned long)group->ordinal);
@@ -465,58 +501,41 @@ static bool check_joins(struct service *service, int listener, uint64_t now)
     return true;
 }
 
-static void start_ready_collective(struct service *service)
+static void record_completion(struct service *service, struct service_group *group)
 {
-    struct service_group *ready = NULL;
-    for (struct service_group *g = service->groups; g; g = g->next)
-        if (!g->failed && g->ready_order && (!ready || g->ready_order < ready->ready_order))
-            ready = g;
-    if (!ready)
-        return;
-
-    const struct inc_command *cmd = &ready->round.pending;
-    size_t size = inc_scratch_bytes(&ready->inc, cmd->operation);
-    if (size > service->scratch_size) {
-        void *scratch = realloc(service->scratch, size);
-        if (!scratch) {
-            ready->failed = true;
-            return;
-        }
-        service->scratch = scratch;
-        service->scratch_size = size;
+    if (service->benchmark) {
+        ++group->completed[group->inc.operation];
+        group->completed_bytes += group->inc.size;
+    } else {
+        printf("INC group %lu: %s %u completed (%u FP32 elements, root %u, %u ranks)\n",
+               (unsigned long)group->ordinal,
+               group->inc.operation == INC_LD_REDUCE ? "ld-reduce" : "broadcast",
+               group->round.sequence, group->inc.size / INC_WORD_BYTES, group->inc.root, group->rank_count);
+        fflush(stdout);
     }
-    if (!inc_begin(&ready->inc, cmd, service->scratch, service->scratch_size)) {
-        ready->failed = true;
-        return;
-    }
-    ready->round.sequence = cmd->sequence;
-    ready->round.ready_count = 0;
-    ready->ready_order = 0;
-    service->active = ready;
 }
 
-static void drive_collective(struct service *service, uint64_t now)
+static void drive_collectives(struct service *service, uint64_t now)
 {
-    if (!service->active)
-        start_ready_collective(service);
-    struct service_group *group = service->active;
-    if (!group || group->failed)
-        return;
-    inc_poll(&group->inc, now, send_collective, service);
-    if (group->inc.phase == INC_FAILED) {
-        group->failed = true;
-    } else if (group->inc.phase == INC_COMPLETE) {
-        if (service->benchmark) {
-            ++group->completed[group->inc.operation];
-            group->completed_bytes += group->inc.size;
-        } else {
-            printf("INC group %lu: %s %u completed (%u FP32 elements, root %u, %u ranks)\n",
-                   (unsigned long)group->ordinal,
-                   group->inc.operation == INC_LD_REDUCE ? "ld-reduce" : "broadcast",
-                   group->round.sequence, group->inc.size / INC_WORD_BYTES, group->inc.root, group->rank_count);
-            fflush(stdout);
+    struct service_group **active = &service->active;
+    while (*active) {
+        struct service_group *group = *active;
+        if (!group->failed) {
+            inc_poll(&group->inc, now, send_collective, group);
+            if (group->inc.phase == INC_COMPLETE) {
+                record_completion(service, group);
+                if (group->round.ready_count == group->rank_count)
+                    group->failed = !start_collective(group);
+            } else if (group->inc.phase == INC_FAILED) {
+                group->failed = true;
+            }
         }
-        service->active = NULL;
+        if (!group->failed && collective_active(group)) {
+            active = &group->active_next;
+        } else {
+            *active = group->active_next;
+            group->active_next = NULL;
+        }
     }
 }
 
@@ -533,7 +552,7 @@ static bool run(struct service *service, int listener)
                 return false;
             check_control = now + UINT64_C(1000000);
         }
-        drive_collective(service, now);
+        drive_collectives(service, now);
         for (unsigned int i = 0; i < service->port_count; ++i)
             flush_tx(&service->ports[i]);
     }
@@ -564,7 +583,6 @@ static void cleanup(struct service *service)
     }
     if (service->pool)
         rte_mempool_free(service->pool);
-    free(service->scratch);
     free(service->routes);
     free(service->ports);
 }

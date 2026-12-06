@@ -1,0 +1,17 @@
+%% Broadcast scatter/gather experiment
+sequenceDiagram
+    participant R as Root worker
+    participant S as Spark4
+    participant W as Other worker
+
+    S->>R: RDMA READ the next window
+    R-->>S: READ response arrives in an RX packet buffer
+    S->>S: Copy 1 · RX payload → shared scratch
+    par Root output
+        S-->>R: RDMA WRITE packet referencing shared scratch
+        R-->>S: WRITE ACK covers this span
+    and Other worker's output
+        S-->>W: RDMA WRITE packet referencing the same scratch
+        W-->>S: WRITE ACK covers this span
+    end
+    Note over S: Reuse scratch after both workers ACK the window and local TX releases its references

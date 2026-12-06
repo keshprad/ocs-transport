@@ -106,6 +106,9 @@ void roce_requester_poll_timer(struct roce_requester *r, uint64_t now, uint64_t 
 void roce_requester_read_packet(const struct roce_requester *r, uint32_t first, uint64_t address,
                                 uint32_t rkey, uint32_t length, struct roce_packet *packet);
 void roce_requester_read_sent(struct roce_requester *r, uint32_t end, uint64_t now);
+/* On an accepted data response, advance the requester and return the byte offset in this READ. */
+bool roce_requester_read_accept(struct roce_requester *r, uint32_t first, uint32_t length,
+                                const struct roce_packet *packet, uint64_t now, uint32_t *offset);
 void roce_requester_read_response(struct roce_requester *r, uint32_t first, uint32_t length,
                                   uint8_t *destination, const struct roce_packet *packet,
                                   uint64_t now);

@@ -81,7 +81,7 @@ bool inc_init(struct inc_collective *inc, const struct inc_peer *peers, uint32_t
         return false;
     uint16_t pmtu = peers[0].read_qp.pmtu;
     if (!roce_valid_pmtu(pmtu) || !window_bytes || window_bytes % pmtu ||
-        window_bytes / pmtu >= ROCE_PSN_HALF_RANGE || SIZE_MAX / window_bytes <= rank_count)
+        window_bytes / pmtu >= ROCE_PSN_HALF_RANGE || rank_count > SIZE_MAX / window_bytes)
         return false;
     for (uint32_t i = 0; i < rank_count; ++i) {
         if (peers[i].read_qp.pmtu != pmtu || peers[i].write_qp.pmtu != pmtu ||
@@ -120,12 +120,14 @@ bool inc_init(struct inc_collective *inc, const struct inc_peer *peers, uint32_t
 
 void inc_destroy(struct inc_collective *inc)
 {
+    free(inc->reduction);
     free(inc->members);
 }
 
 size_t inc_scratch_bytes(const struct inc_collective *inc, enum inc_operation operation)
 {
-    return (operation == INC_LD_REDUCE ? (size_t)inc->rank_count + 1 : 1) * inc->window_bytes;
+    return (size_t)(operation == INC_LD_REDUCE && inc->rank_count > 2 ? inc->rank_count : 1) *
+        inc->window_bytes;
 }
 
 static bool reads_rank(const struct inc_collective *inc, uint32_t rank)
@@ -176,6 +178,8 @@ static void start_window(struct inc_collective *inc)
     inc->length = remaining < inc->window_bytes ? remaining : inc->window_bytes;
     inc->ready_packets = 0;
     uint32_t packets = packet_count(inc->length, inc->members[0].peer.read_qp.pmtu);
+    if (inc->operation == INC_LD_REDUCE)
+        memset(inc->reduction, 0, (size_t)packets * sizeof(*inc->reduction));
     const struct inc_mcr *input = &inc->mcrs[INC_MCR_INPUT];
     for (uint32_t i = 0; i < inc->rank_count; ++i) {
         if (!reads_rank(inc, i))
@@ -204,10 +208,15 @@ bool inc_begin(struct inc_collective *inc, const struct inc_command *command,
     uint32_t size = command->count * INC_WORD_BYTES;
     if (size > inc->mcrs[INC_MCR_INPUT].size || size > inc->mcrs[INC_MCR_OUTPUT].size)
         return false;
+    if (operation == INC_LD_REDUCE && !inc->reduction) {
+        inc->reduction = calloc(inc->window_bytes / inc->members[0].peer.read_qp.pmtu,
+                                sizeof(*inc->reduction));
+        if (!inc->reduction)
+            return false;
+    }
     inc->operation = operation;
     inc->root = command->root;
     inc->storage = storage;
-    inc->result = input_window(inc, operation == INC_LD_REDUCE ? inc->rank_count : 0);
     inc->notification = htonl(command->sequence);
     inc->size = size;
     inc->offset = 0;
@@ -215,31 +224,40 @@ bool inc_begin(struct inc_collective *inc, const struct inc_command *command,
     return inc->phase != INC_FAILED;
 }
 
-static void reduce_ready_packets(struct inc_collective *inc)
+static void add_span(uint8_t *result, const uint8_t *left, const uint8_t *right, uint32_t length)
 {
-    uint32_t ready = inc->members[0].read.acked;
-    for (uint32_t i = 1; i < inc->rank_count; ++i) {
-        uint32_t accepted = inc->members[i].read.acked;
-        if (accepted < ready)
-            ready = accepted;
+    for (uint32_t offset = 0; offset < length; offset += INC_WORD_BYTES) {
+        float sum, value;
+        memcpy(&sum, left + offset, sizeof(sum));
+        memcpy(&value, right + offset, sizeof(value));
+        sum += value;
+        memcpy(result + offset, &sum, sizeof(sum));
     }
-    if (ready == inc->ready_packets)
-        return;
-    uint32_t pmtu = inc->members[0].peer.read_qp.pmtu;
-    uint32_t start = inc->ready_packets * pmtu;
-    uint32_t end = ready > inc->length / pmtu ? inc->length : ready * pmtu;
-    memcpy(inc->result + start, input_window(inc, 0) + start, end - start);
-    for (uint32_t i = 1; i < inc->rank_count; ++i) {
-        const uint8_t *input = input_window(inc, i);
-        for (uint32_t offset = start; offset < end; offset += INC_WORD_BYTES) {
-            float sum, value;
-            memcpy(&sum, inc->result + offset, sizeof(sum));
-            memcpy(&value, input + offset, sizeof(value));
-            sum += value;
-            memcpy(inc->result + offset, &sum, sizeof(sum));
-        }
+}
+
+static void reduce_span(struct inc_collective *inc, unsigned int peer, uint32_t offset,
+                        const struct roce_packet *packet)
+{
+    const uint32_t index = inc->members[peer].read.acked - 1;
+    struct inc_reduction_span *span = &inc->reduction[index];
+    uint8_t *result = inc->storage + offset;
+    const uint32_t bytes = packet->payload_length;
+    if (inc->rank_count <= 2) {
+        if (!span->contributions)
+            memcpy(result, packet->payload, bytes);
+        else if (peer == 0)
+            add_span(result, packet->payload, result, bytes);
+        else
+            add_span(result, result, packet->payload, bytes);
+    } else {
+        memcpy(input_window(inc, peer) + offset, packet->payload, bytes);
+        if (span->contributions + 1 == inc->rank_count)
+            for (uint32_t rank = 1; rank < inc->rank_count; ++rank)
+                add_span(result, result, input_window(inc, rank) + offset, bytes);
     }
-    inc->ready_packets = ready;
+    /* Each READ QP accepts a contiguous prefix once, so completed spans form a prefix too. */
+    if (++span->contributions == inc->rank_count)
+        inc->ready_packets = index + 1;
 }
 
 void inc_receive(struct inc_collective *inc, unsigned int peer, const struct roce_packet *packet,
@@ -251,14 +269,14 @@ void inc_receive(struct inc_collective *inc, unsigned int peer, const struct roc
     if (inc->phase == INC_TRANSFER && reads_rank(inc, peer) &&
         packet->qpn == member->peer.read_qp.local_qpn) {
         struct roce_requester *read = &member->read;
-        bool broadcast = inc->operation == INC_BROADCAST;
-        uint8_t *destination = broadcast ? inc->result : input_window(inc, peer);
-        uint32_t previous = read->acked;
-        roce_requester_read_response(read, 0, inc->length, destination, packet, now);
-        if (broadcast)
+        if (inc->operation == INC_BROADCAST) {
+            roce_requester_read_response(read, 0, inc->length, inc->storage, packet, now);
             inc->ready_packets = read->acked;
-        else if (read->acked != previous)
-            reduce_ready_packets(inc);
+        } else {
+            uint32_t offset;
+            if (roce_requester_read_accept(read, 0, inc->length, packet, now, &offset))
+                reduce_span(inc, peer, offset, packet);
+        }
     } else if (writes_rank(inc, peer) && packet->qpn == member->peer.write_qp.local_qpn) {
         roce_requester_feedback(&member->write, packet, now);
     }
@@ -289,7 +307,7 @@ static bool poll_write(struct inc_collective *inc, unsigned int peer, uint64_t n
     uint32_t ready = data ? inc->ready_packets : 1;
     uint32_t length = data ? inc->length : INC_WORD_BYTES;
     uint64_t address = write->remote.address;
-    const uint8_t *payload = data ? inc->result : (const uint8_t *)&inc->notification;
+    const uint8_t *payload = data ? inc->storage : (const uint8_t *)&inc->notification;
     roce_requester_poll_timer(write, now, retry_timeout_ns);
     if (write->failure)
         return false;

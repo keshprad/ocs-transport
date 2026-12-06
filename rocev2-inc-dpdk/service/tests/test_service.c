@@ -114,10 +114,12 @@ static void worker_packets(struct service *service, struct test_rank ranks[4], u
                 deliver(service, &feedback, now);
                 rank->read.pending = false;
             } else if (roce_responder_receive(&rank->write, &packet, &feedback)) {
-                if (rank == half_close && rank->status.done_seq && service->active->inc.phase == INC_NOTIFY) {
+                if (rank == half_close && packet.rkey == rank->worker.regions[INC_STATUS].rkey) {
                     assert(!shutdown(rank->control, SHUT_WR));
                     check_groups(service, now);
-                    assert(service->active);
+                    const uint32_t qpn = rank->local.qpn[INC_WRITE_LANE];
+                    struct service_peer *peer = service->routes[(qpn - FIRST_QPN) / INC_LANES];
+                    assert(peer && collective_active(peer->group));
                 }
                 deliver(service, &feedback, now);
             }
@@ -132,7 +134,7 @@ static void finish(struct service *service, struct test_rank ranks[4], uint64_t 
 {
     assert(service->active);
     for (unsigned int i = 0; i < 8 && service->active; ++i) {
-        drive_collective(service, ++*now);
+        drive_collectives(service, ++*now);
         worker_packets(service, ranks, *now, half_close);
     }
     assert(!service->active);
@@ -156,20 +158,19 @@ int main(int argc, char **argv)
     assert(a[0].local.qpn[INC_WRITE_LANE] != b[0].local.qpn[INC_WRITE_LANE]);
 
     ready(&service, &a[0], 1, INC_LD_REDUCE, 1, now);
-    drive_collective(&service, now);
+    drive_collectives(&service, now);
     assert(!service.active);
-    ready(&service, &b[0], 1, INC_BROADCAST, 0, now);
-    ready(&service, &b[1], 1, INC_BROADCAST, 0, now);
-    drive_collective(&service, now);
+    ready(&service, &b[0], 1, INC_LD_REDUCE, 0, now);
+    ready(&service, &b[1], 1, INC_LD_REDUCE, 0, now);
+    drive_collectives(&service, now);
     assert(service.active && service.active->id.bytes[0] == 2);
     ready(&service, &a[1], 1, INC_LD_REDUCE, 1, now);
+    assert(service.active->id.bytes[0] == 1 && service.active->active_next->id.bytes[0] == 2);
+    drive_collectives(&service, ++now);
+    worker_packets(&service, ranks, now, NULL);
+    assert(a[0].output == -1 && a[1].output == -1 && b[0].output == -1 && b[1].output == -1);
     finish(&service, ranks, &now, NULL);
-    assert(b[0].output == b[0].input && b[1].output == b[0].input);
-    assert(a[0].output == -1 && a[1].output == -1);
-
-    drive_collective(&service, ++now);
-    assert(service.active && service.active->id.bytes[0] == 1);
-    finish(&service, ranks, &now, NULL);
+    assert(b[0].output == b[0].input + b[1].input && b[1].output == -1);
     assert(a[0].output == -1 && a[1].output == a[0].input + a[1].input);
     for (unsigned int i = 0; i < 4; ++i)
         assert(ntohl(ranks[i].status.done_seq) == 1);
@@ -180,7 +181,7 @@ int main(int argc, char **argv)
     assert(service.groups && service.groups->id.bytes[0] == 2 && !service.groups->next);
     ready(&service, &b[0], 2, INC_BROADCAST, 1, now);
     ready(&service, &b[1], 2, INC_BROADCAST, 1, now);
-    drive_collective(&service, ++now);
+    drive_collectives(&service, ++now);
     finish(&service, ranks, &now, b);
     assert(b[0].output == b[1].input && b[1].output == b[1].input);
     assert(ntohl(b[0].status.done_seq) == 2 && ntohl(b[1].status.done_seq) == 2);
@@ -192,5 +193,5 @@ int main(int argc, char **argv)
         close(ranks[i].control);
     cleanup(&service);
     assert(!rte_eal_cleanup());
-    puts("Persistent service registration, isolated QP routing, and DONE draining passed");
+    puts("Concurrent reduction groups, isolated QP routing, and DONE draining passed");
 }

@@ -1,11 +1,15 @@
 # RoCEv2 DPDK in-network compute PoC
 
-Application ranks use a persistent DPDK service for two FP32 operations. A group registers its rank count, QPs, and out-of-place buffers once. Every rank sends `READY(seq, op, count, root)` for each call. The service queues the operation once every request agrees. It runs one operation at a time across all registered groups.
+Application ranks use a persistent DPDK service for two FP32 operations. A group registers its rank count, QPs, and out-of-place buffers once. Every rank sends `READY(seq, op, count, root)` for each call. The service starts an operation once every request agrees. Each group runs one operation at a time. Separate groups can transfer data concurrently.
 
 - **`ld-reduce`.** The service READs every rank's input, sums matching spans, and streams the result to the root's output.
 - **`broadcast`.** The service READs the root's input and streams the same bytes into every rank's output.
 
 The service uses 1 MiB windows. It waits for the result WRITE acknowledgments before reusing scratch space. After the final window, it writes `DONE(seq)` to every member of the group.
+
+For `ld-reduce`, each group keeps a local reduction table for its active sequence and window. An accepted READ response maps to a span using its byte offset in the READ. The span becomes ready after every group member contributes. For two ranks, the first arrival initializes the accumulator. The service adds the second directly from its RX packet. For larger groups, it stages each input and accumulates into rank 0's scratch in rank order.
+
+For broadcast, the service copies each accepted READ payload into scratch and then into a separate WRITE packet for each destination. In the 4×4 Spark4 test at 64 MiB per rank, this path delivered about 33.6 Gbps. The shared-payload experiment delivered about 22.6 Gbps. [Scatter/gather experiment diagram](../docs/spark-inc-broadcast.mmd)
 
 The service has no application rank. It creates separate input and output multicast regions (MCRs) for each group and maps the logical ranges to the members' registered addresses, remote keys, and QPs. A QP identifies the group and rank in the data path. Worker-to-worker traffic uses its own hardware RoCEv2 connections.
 
@@ -27,7 +31,7 @@ make -C rocev2-inc-dpdk/service check
 make -C rocev2-inc-dpdk/service check-service
 ```
 
-`check` exercises both primitives with one, two, and forty simulated ranks. It covers multiple roots, READ and WRITE retries, PSN wraparound, and the 1 MiB boundary. `check-service` uses DPDK with simulated RC packets to verify registration, group isolation, and DONE acknowledgment handling.
+`check` exercises both primitives with one, two, and forty simulated ranks. It covers multiple roots, READ and WRITE retries, PSN wraparound, and the 1 MiB boundary. `check-service` uses DPDK with simulated RC packets to verify registration, simultaneous reductions in separate groups, and DONE acknowledgment handling.
 
 The top-level INC Makefile forwards development targets to the corresponding role directory.
 

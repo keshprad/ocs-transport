@@ -52,11 +52,15 @@ struct inc_member {
     struct roce_requester write;
 };
 
+struct inc_reduction_span {
+    uint32_t contributions;
+};
+
 struct inc_collective {
     struct inc_member *members;
+    struct inc_reduction_span *reduction;
     struct inc_mcr mcrs[INC_MCR_COUNT];
     uint8_t *storage;
-    uint8_t *result;
     uint32_t rank_count;
     uint32_t window_bytes;
     uint32_t size;
